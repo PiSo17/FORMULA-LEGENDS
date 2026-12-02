@@ -214,9 +214,59 @@ h1 span {
     transform: skewY(-1deg);
 }
 
+.content-backdrop {
+    position: relative;
+    isolation: isolate;
+}
+
+.main-video-background {
+    position: sticky;
+    z-index: -1;
+    top: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100svh;
+    margin-bottom: -100vh;
+    margin-bottom: -100svh;
+    margin-left: calc(50% - 50vw);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.main-video-background video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+}
+
+.main-video-background::after {
+    position: absolute;
+    inset: 0;
+    background: rgb(5 5 7 / 58%);
+    content: "";
+}
+
 main {
+    position: relative;
+    z-index: 0;
     width: min(1180px, calc(100% - 3rem));
     margin: 0 auto;
+}
+
+.section-modes .section-heading,
+.section-circuits .section-heading,
+.section-legends .section-heading {
+    color: #fff;
+    text-shadow: 0 2px 12px rgb(0 0 0 / 70%);
+}
+
+.section-modes .section-heading>p:last-child,
+.section-circuits .section-heading>p:last-child,
+.section-legends .section-heading>p:last-child {
+    color: rgb(255 255 255 / 88%);
 }
 
 .section {
@@ -361,7 +411,7 @@ main {
 .section-strategy {
     width: 100%;
     padding: clamp(2.5rem, 5vw, 4rem);
-    background: #e9e6dc;
+    background: rgb(233 230 220 / 90%);
     border-radius: 1rem;
 }
 
@@ -643,7 +693,7 @@ main {
     padding: clamp(1.5rem, 4vw, 3rem);
     overflow: hidden;
     color: #fff;
-    background: #050507;
+    background: rgb(5 5 7 / 92%);
     border: 1px solid rgb(255 255 255 / 12%);
     border-left: 6px solid #e10600;
     border-radius: 0.75rem;
@@ -705,13 +755,15 @@ main {
 }
 
 .site-footer {
+    position: relative;
+    z-index: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
     padding: 1.5rem max(1.5rem, calc((100% - 1180px) / 2));
     color: var(--color-muted);
-    background: #e9e8e3;
+    background: rgb(233 232 227 / 90%);
     font-size: 0.9rem;
 }
 
