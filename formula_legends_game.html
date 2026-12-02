@@ -106,10 +106,10 @@
                 <div class="w-full md:w-3/4 flex flex-col justify-center space-y-4">
                     <h2 class="font-racing text-3xl italic text-white mb-4 border-l-4 border-[var(--color-brand-red)] pl-4 transform -skew-x-6">MODALIDADES DE CARRERA</h2>
                     
-                    <button class="f1-card p-6 flex items-center justify-between group hover-sound text-left w-full max-w-2xl" onclick="triggerToast('Cargando Modo Campaña...')">
+                    <button class="f1-card p-6 flex items-center justify-between group hover-sound text-left w-full max-w-2xl" onclick="triggerToast('Modo campaña: próximamente')">
                         <div>
                             <h3 class="font-tech text-2xl font-bold text-white group-hover:text-[var(--color-brand-red)] transition-colors">MODO CAMPAÑA: LA HISTORIA</h3>
-                            <p class="font-tech text-gray-400 text-sm mt-1">Recorre las décadas doradas de la F1 desde los 1950 hasta la era híbrida.</p>
+                            <p class="font-tech text-gray-400 text-sm mt-1">PRÓXIMAMENTE</p>
                         </div>
                         <div class="text-[var(--color-brand-red)] text-3xl group-hover:translate-x-2 transition-transform">►</div>
                     </button>
@@ -144,7 +144,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-5 w-full max-w-6xl">
                     <button class="f1-card p-6 text-left hover-sound" onclick="selectQuickRaceMap('indianapolis')">
                         <div class="font-racing text-2xl text-white">INDIANÁPOLIS</div>
-                        <p id="quick-map-desc-indianapolis" class="font-tech text-gray-400 text-sm mt-2">Circuito 3D actual · Alonso contra Hamilton</p>
+                        <p id="quick-map-desc-indianapolis" class="font-tech text-gray-400 text-sm mt-2">Carrera 3D · elige tu piloto y rival IA</p>
                         <span class="inline-block mt-4 text-xs font-tech font-bold text-emerald-400">CIRCUITO DISPONIBLE</span>
                     </button>
                     <button class="f1-card p-6 text-left hover-sound" onclick="selectQuickRaceMap('lemans')">
@@ -158,7 +158,31 @@
                         <span class="inline-block mt-4 text-xs font-tech font-bold text-cyan-300">CIRCUITO DISPONIBLE</span>
                     </button>
                 </div>
-                <section id="quick-tyre-setup" class="quick-tyre-setup" hidden>
+            </div>
+
+            <div id="screen-quick-drivers" class="screen w-full flex-col gap-5">
+                <div class="flex justify-between items-center w-full">
+                    <div>
+                        <h2 class="font-racing text-3xl italic text-white border-l-4 border-[var(--color-brand-red)] pl-4">ELIGE LOS PILOTOS</h2>
+                        <p class="font-tech text-gray-400 text-sm mt-2">Selecciona tu piloto y el rival controlado por la IA.</p>
+                    </div>
+                    <button class="btn-secondary hover-sound" onclick="nav('screen-quick-map')"><span>◄ VOLVER AL CIRCUITO</span></button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5 w-full max-w-4xl">
+                    <label class="f1-card p-5 flex flex-col gap-2">
+                        <span class="font-racing text-xl text-red-400">TU PILOTO</span>
+                        <select id="quick-player-driver" class="quick-driver-select" onchange="updateQuickRaceDriverSelection()"></select>
+                    </label>
+                    <label class="f1-card p-5 flex flex-col gap-2">
+                        <span class="font-racing text-xl text-cyan-300">RIVAL IA</span>
+                        <select id="quick-ai-driver" class="quick-driver-select" onchange="updateQuickRaceDriverSelection()"></select>
+                    </label>
+                </div>
+                <div class="flex flex-col sm:flex-row justify-between items-center gap-3 w-full max-w-4xl">
+                    <span id="quick-driver-summary" class="font-tech text-sm font-bold text-amber-300">FERNANDO ALONSO VS LEWIS HAMILTON</span>
+                    <button id="quick-driver-continue" type="button" class="pit-start-button" onclick="confirmQuickDriverSelection()">CONTINUAR A NEUMÁTICOS ►</button>
+                </div>
+                <section id="quick-tyre-setup" class="quick-tyre-setup w-full max-w-4xl" hidden>
                     <div class="quick-tyre-heading">
                         <div class="pit-kicker">RACE SETUP · ESTRATEGIA DE SALIDA</div>
                         <h3>ELIGE TUS NEUMÁTICOS INICIALES</h3>
@@ -399,6 +423,9 @@
                         <div id="bar-speed-fill" class="hud-bar-fill-speed"></div>
                     </div>
                 </div>
+                <div class="flex justify-end -mt-2 mb-2">
+                    <span id="hud-gear-val" class="font-tech text-[10px] font-bold text-amber-300">AUTO · 1=130 KM/H</span>
+                </div>
 
                 <!-- BARRA 2: INTENSIDAD DE FRENO -->
                 <div>
@@ -496,6 +523,15 @@
 
         </div>
 
+        <div id="hud-corner-speed-panel" class="hud-panel corner-speed-panel pointer-events-none" hidden>
+            <div id="hud-corner-speed-heading" class="corner-speed-heading">ESTADO DE PISTA</div>
+            <div id="hud-corner-speed-reading" class="corner-speed-reading" hidden>
+                <strong id="hud-corner-speed-value">--</strong>
+                <span>KM/H</span>
+            </div>
+            <div id="hud-corner-speed-context" class="corner-speed-context">ACELERA</div>
+        </div>
+
         <div id="pit-stop-modal" class="pit-modal" hidden>
             <div class="pit-card">
                 <div class="pit-kicker">PIT LANE · CAMBIO DE COMPUESTO</div>
@@ -533,7 +569,7 @@
         <div class="track-speed-legend" aria-label="Leyenda de velocidad del circuito">
             <span><i class="speed-legend-dot safe"></i>Normal</span>
             <span><i class="speed-legend-dot caution"></i>Frena</span>
-            <span><i class="speed-legend-dot danger"></i>Límite indicado</span>
+            <span><i class="speed-legend-dot danger"></i>Riesgo de trompo</span>
         </div>
 
         <!-- Render 2D conservado para el modo Scalextric anterior -->

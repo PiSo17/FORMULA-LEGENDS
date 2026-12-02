@@ -510,6 +510,54 @@
             transform: skewX(-4deg);
         }
 
+        .corner-speed-panel {
+            position: absolute;
+            top: 8.5rem;
+            left: 50%;
+            z-index: 40;
+            width: min(19rem, 28vw);
+            padding: 0.7rem 1rem;
+            border-left-color: #22c55e;
+            text-align: center;
+            transform: translateX(-50%) skewX(-4deg);
+        }
+        #hud-corner-speed-panel[hidden],
+        #hud-corner-speed-reading[hidden] { display: none; }
+        .corner-speed-heading,
+        .corner-speed-context {
+            color: #cbd5e1;
+            font-family: var(--font-tech);
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+        }
+        .corner-speed-context { color: #4ade80; }
+        .corner-speed-reading {
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 0.45rem;
+            margin: 0.15rem 0;
+            color: #facc15;
+            font-family: var(--font-display);
+            font-style: italic;
+        }
+        .corner-speed-reading strong {
+            font-size: clamp(1.7rem, 2.4vw, 2.2rem);
+            line-height: 1.1;
+        }
+        .corner-speed-reading span { font-size: 0.8rem; font-weight: 800; }
+        .corner-speed-panel.is-warning {
+            border-left-color: #ef4444;
+            animation: corner-speed-warning 0.8s ease-in-out infinite alternate;
+        }
+        .corner-speed-panel.is-warning .corner-speed-heading,
+        .corner-speed-panel.is-warning .corner-speed-context { color: #f87171; }
+        @keyframes corner-speed-warning {
+            from { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8); }
+            to { box-shadow: 0 0 22px rgba(239, 68, 68, 0.65); }
+        }
+
         .hud-bar-container {
             width: 100%;
             height: 16px;
@@ -587,6 +635,15 @@
         }
 
         @media (max-width: 767px) {
+            .corner-speed-panel {
+                top: auto;
+                right: auto;
+                bottom: 12.5rem;
+                left: 1rem;
+                width: min(15rem, calc(100vw - 2rem));
+                transform: skewX(-4deg);
+            }
+
             .track-speed-legend {
                 right: auto;
                 bottom: 6.5rem;
@@ -682,6 +739,9 @@
 /* Selección interactiva del compuesto antes de la carrera rápida */
 .quick-tyre-setup { width: min(100%, 1100px); margin: 1.5rem auto 0; padding: 1.5rem; background: rgba(5,9,16,.94); border: 1px solid #475569; border-top: 3px solid #e10600; box-shadow: 0 18px 55px rgba(0,0,0,.5); }
 .quick-tyre-setup[hidden] { display: none; }
+.quick-driver-select { width: 100%; padding: .8rem; color: #fff; background: rgba(3,7,18,.9); border: 1px solid #64748b; font: 700 .95rem 'Rajdhani',sans-serif; }
+.quick-driver-select:focus { outline: 2px solid #e10600; outline-offset: 2px; }
+.quick-driver-select option { color: #fff; background: #080b12; }
 .quick-tyre-heading h3 { margin: .35rem 0; color: white; font: 900 clamp(1.2rem,3vw,2rem) 'Montserrat',sans-serif; }
 .quick-tyre-heading p { color: #9ca3af; font: .9rem 'Rajdhani',sans-serif; margin-bottom: 1rem; }
 .quick-tyre-options .pit-option { min-height: 145px; }
@@ -691,3 +751,4 @@
 .quick-tyre-actions span { color: #facc15; font: 900 .85rem 'Rajdhani',sans-serif; letter-spacing: .08em; }
 .pit-start-button { padding: .8rem 1.2rem; background: #b91c1c; border: 1px solid #ef4444; color: white; font: 900 .9rem 'Rajdhani',sans-serif; cursor: pointer; transition: .2s; }
 .pit-start-button:hover { background: #e10600; transform: translateY(-2px); }
+.pit-start-button:disabled { cursor: not-allowed; opacity: .5; transform: none; }

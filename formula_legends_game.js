@@ -118,6 +118,7 @@ const screens = {
     'screen-main': document.getElementById('screen-main'),
     'screen-jugar': document.getElementById('screen-jugar'),
     'screen-quick-map': document.getElementById('screen-quick-map'),
+    'screen-quick-drivers': document.getElementById('screen-quick-drivers'),
     'screen-leyendas': document.getElementById('screen-leyendas'),
     'screen-circuitos': document.getElementById('screen-circuitos'),
     'screen-opciones': document.getElementById('screen-opciones')
@@ -406,6 +407,8 @@ let keyW = false;
 let keyS = false;
 let keyUp = false;
 let keyDown = false;
+let selectedGear = 0;
+const FIRST_GEAR_MAX_SPEED = 130;
 let overtakeBoostTimer = 0;
 let overtakeBoostCooldown = 0;
 let playerLaneOffset = -8;
@@ -454,6 +457,25 @@ function clearRaceInputKeys() {
     keyS = false;
     keyUp = false;
     keyDown = false;
+}
+
+function applyPlayerGearSpeedLimit(speedLimit) {
+    return selectedGear === 1
+        ? Math.min(speedLimit, FIRST_GEAR_MAX_SPEED)
+        : speedLimit;
+}
+
+function getPlayerGearSpeedLimit() {
+    return applyPlayerGearSpeedLimit(playerState.maxSpeed);
+}
+
+function updateGearHud() {
+    const gearEl = document.getElementById('hud-gear-val');
+    if (gearEl) {
+        gearEl.textContent = selectedGear === 1
+            ? 'MARCHA 1 · MÁX 130 KM/H · 0=AUTO'
+            : 'AUTO · 1=130 KM/H';
+    }
 }
 
 // Track Path Generator (Le Mans Top-Down Approximation Spline)
@@ -524,41 +546,6 @@ function getCurveCrashSpeedLimit(curvature) {
 
 function getRecommendedTrackSpeed(curvature) {
     return Math.max(0, Math.floor((getCurveCrashSpeedLimit(curvature) - 10) / 10) * 10);
-}
-
-function getAiTargetTrackSpeed(progress) {
-    const { samples } = getTrackSpeedZoneData();
-    const steps = samples.length;
-    const lookaheadSteps = Math.ceil(steps * 0.04);
-    let targetSpeed = playerState.maxSpeed;
-
-    for (let ahead = 0; ahead <= lookaheadSteps; ahead++) {
-        const sampleIndex = Math.floor(progress * steps + ahead) % steps;
-        const sample = samples[sampleIndex];
-        if (sample.category === 2 && sample.speedLimit !== undefined) {
-            targetSpeed = Math.min(targetSpeed, sample.speedLimit);
-        }
-    }
-
-    return targetSpeed;
-}
-
-function getPlayerTrackSpeedLimit(progress) {
-    const { samples } = getTrackSpeedZoneData();
-    const steps = samples.length;
-    const sampleIndex = Math.floor(progress * steps) % steps;
-    const sample = samples[sampleIndex];
-    if (sample.category === 0) return Infinity;
-    if (sample.category === 2) return sample.speedLimit ?? getRecommendedTrackSpeed(sample.curvature);
-
-    const approachSteps = Math.ceil(steps * 0.018);
-    for (let ahead = 1; ahead <= approachSteps; ahead++) {
-        const nextSample = samples[(sampleIndex + ahead) % steps];
-        if (nextSample.category === 2) {
-            return nextSample.speedLimit ?? getRecommendedTrackSpeed(nextSample.curvature);
-        }
-    }
-    return Infinity;
 }
 
 function getTrackSpeedZoneData() {
@@ -714,6 +701,66 @@ function selectPitTyre(compound) {
 
 let selectedQuickRaceMap = 'indianapolis';
 let loadedRaceMap = null;
+let selectedQuickPlayerId = 1;
+let selectedQuickAiId = 2;
+let selectedQuickPlayer = legendsData[0];
+let selectedQuickAi = legendsData[1];
+
+function populateQuickRaceDriverSelectors() {
+    const playerSelect = document.getElementById('quick-player-driver');
+    const aiSelect = document.getElementById('quick-ai-driver');
+    if (!playerSelect || !aiSelect) return;
+
+    const options = legendsData.map(driver =>
+        `<option value="${driver.id}">${driver.flag} ${driver.name} · OVR ${driver.ovr}</option>`
+    ).join('');
+    playerSelect.innerHTML = options;
+    aiSelect.innerHTML = options;
+    playerSelect.value = String(selectedQuickPlayerId);
+    aiSelect.value = String(selectedQuickAiId);
+    updateQuickRaceDriverSelection();
+}
+
+function updateQuickRaceDriverSelection() {
+    const playerSelect = document.getElementById('quick-player-driver');
+    const aiSelect = document.getElementById('quick-ai-driver');
+    if (!playerSelect || !aiSelect) return;
+
+    selectedQuickPlayerId = Number(playerSelect.value);
+    selectedQuickAiId = Number(aiSelect.value);
+    const player = legendsData.find(driver => driver.id === selectedQuickPlayerId);
+    const rival = legendsData.find(driver => driver.id === selectedQuickAiId);
+    const summary = document.getElementById('quick-driver-summary');
+    const continueButton = document.getElementById('quick-driver-continue');
+    const setup = document.getElementById('quick-tyre-setup');
+    const validSelection = Boolean(player && rival && player.id !== rival.id);
+    if (setup) setup.hidden = true;
+    if (summary) {
+        summary.textContent = validSelection
+            ? `${player.name} VS ${rival.name}`
+            : 'ELIGE DOS PILOTOS DIFERENTES';
+    }
+    if (continueButton) continueButton.disabled = !validSelection;
+}
+
+function confirmQuickDriverSelection() {
+    updateQuickRaceDriverSelection();
+    const player = legendsData.find(driver => driver.id === selectedQuickPlayerId);
+    const rival = legendsData.find(driver => driver.id === selectedQuickAiId);
+    if (!player || !rival || player.id === rival.id) {
+        triggerToast('Selecciona dos pilotos diferentes para continuar.');
+        return;
+    }
+    selectedQuickPlayer = player;
+    selectedQuickAi = rival;
+    selectedStartingTyre = 'medium';
+    updateStartingTyreSelection();
+    const setup = document.getElementById('quick-tyre-setup');
+    if (setup) {
+        setup.hidden = false;
+        setup.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+}
 
 function openQuickRaceMaps(mode = 'solo') {
     playClickSound();
@@ -749,13 +796,10 @@ function selectQuickRaceMap(mapId) {
     selectedQuickRaceMap = availableMaps.includes(mapId) ? mapId : 'indianapolis';
     playClickSound();
     if (raceMode === 'solo') {
-        selectedStartingTyre = 'medium';
-        updateStartingTyreSelection();
+        populateQuickRaceDriverSelectors();
         const setup = document.getElementById('quick-tyre-setup');
-        if (setup) {
-            setup.hidden = false;
-            setup.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
+        if (setup) setup.hidden = true;
+        nav('screen-quick-drivers');
         return;
     }
     startIndianapolisRace();
@@ -792,6 +836,8 @@ function startScalextricGame() {
 
 function startLegacyScalextricGame() {
     playClickSound();
+    selectedGear = 0;
+    updateGearHud();
     raceMode = 'solo';
     document.getElementById('ui-main-layer').style.display = 'none';
     document.getElementById('menu-backgrounds').style.display = 'none';
@@ -893,6 +939,15 @@ function triggerOvertakeForCar(carState, rivalState) {
 window.addEventListener('keydown', (e) => {
     if (isGameRunning && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.code === 'Space')) {
         e.preventDefault();
+    }
+    if (isGameRunning && !raceFinished && !e.repeat) {
+        if (e.key === '1') {
+            selectedGear = 1;
+            e.preventDefault();
+        } else if (e.key === '0') {
+            selectedGear = 0;
+            e.preventDefault();
+        }
     }
     if ((e.key === 'p' || e.key === 'P') && isRace3DActive && raceMode === 'solo' && !e.repeat) {
         e.preventDefault();
@@ -1001,8 +1056,8 @@ function finishRace(winner) {
             ? '¡HAS GANADO!'
             : '¡HAS PERDIDO!';
         msgEl.innerText = winner === 'player'
-            ? 'Has cruzado la meta antes que la IA.'
-            : 'La IA ha cruzado la meta antes que tú.';
+            ? `${selectedQuickPlayer.name} ha cruzado la meta antes que ${selectedQuickAi.name}.`
+            : `${selectedQuickAi.name} ha cruzado la meta antes que tú.`;
         document.getElementById('hud-lap').innerText = `${playerState.totalLaps} / ${playerState.totalLaps}`;
     }
     result.hidden = false;
@@ -1048,29 +1103,21 @@ function updatePhysics(dt, now) {
     const targetLaneOffset = isOvertaking ? 8 : -8;
     playerLaneOffset += (targetLaneOffset - playerLaneOffset) * Math.min(1, dt * 8);
     if (boostStrength) effectiveMaxSpeed = playerState.maxSpeed + 90;
-    const trackSpeedLimit = getPlayerTrackSpeedLimit(playerState.progress);
-    if (Number.isFinite(trackSpeedLimit)) {
-        effectiveMaxSpeed = Math.min(effectiveMaxSpeed, trackSpeedLimit);
-    }
 
     if (playerState.isPenalized) {
         effectiveMaxSpeed = 120;
     } else {
         const hudStatus = document.getElementById('hud-status');
-        if (Number.isFinite(trackSpeedLimit)) {
-            hudStatus.innerText = `⚠ LÍMITE ${trackSpeedLimit} KM/H`;
-            hudStatus.className = 'text-amber-300 font-extrabold animate-pulse';
-        } else {
-            hudStatus.innerText = isOvertaking
-                ? '⚡ ADELANTAMIENTO'
-                : draftStrength > 0
-                    ? '💨 REBUFO'
-                    : 'EN PISTA';
-            hudStatus.className = boostStrength
-                ? 'text-cyan-300 font-extrabold animate-pulse'
-                : 'text-emerald-400 font-bold';
-        }
+        hudStatus.innerText = isOvertaking
+            ? '⚡ ADELANTAMIENTO'
+            : draftStrength > 0
+                ? '💨 REBUFO'
+                : 'EN PISTA';
+        hudStatus.className = boostStrength
+            ? 'text-cyan-300 font-extrabold animate-pulse'
+            : 'text-emerald-400 font-bold';
     }
+    effectiveMaxSpeed = applyPlayerGearSpeedLimit(effectiveMaxSpeed);
 
     const throttleRequested = (p1Gas || isOvertaking) && !p1Brake;
     playerState.throttleIntensity = throttleRequested
@@ -1100,9 +1147,7 @@ function updatePhysics(dt, now) {
     }
 
     playerState.speed = Math.max(0, playerState.speed);
-    if (Number.isFinite(trackSpeedLimit)) {
-        playerState.speed = Math.min(playerState.speed, effectiveMaxSpeed);
-    } else if (playerState.speed > effectiveMaxSpeed) {
+    if (playerState.speed > effectiveMaxSpeed) {
         playerState.speed = Math.max(effectiveMaxSpeed, playerState.speed - 260 * dt);
     }
 
@@ -1110,7 +1155,7 @@ function updatePhysics(dt, now) {
     const curveBehind = getTrackCurvature((playerState.progress + 0.99) % 1);
     const maxSafeCurveSpeed = getCurveCrashSpeedLimit(curvature);
     if (curvature > 0.18 && curveAhead > 0.08 && curveBehind > 0.08
-        && playerState.speed > maxSafeCurveSpeed + 65) {
+        && playerState.speed > maxSafeCurveSpeed) {
         playCrashSound();
         playerState.offTrackTimer = 1.2;
         playerState.penaltyTimer = 1.0;
@@ -1141,21 +1186,27 @@ function updatePhysics(dt, now) {
     }
     playerState.currentLapTime = now - playerState.lapStartTime;
 
-    const aiTargetSpeed = getAiTargetTrackSpeed(aiState.progress);
-    if (aiState.speed < aiTargetSpeed) {
+    if (aiState.offTrackTimer > 0) {
+        aiState.offTrackTimer = Math.max(0, aiState.offTrackTimer - dt);
+        aiState.speed = 0;
+    } else {
         aiState.speed = Math.min(
-            aiTargetSpeed,
+            aiState.maxSpeed,
             aiState.speed + aiState.accelRate * 90 * dt
         );
-    } else if (aiState.speed > aiTargetSpeed) {
-        aiState.speed = Math.max(
-            aiTargetSpeed,
-            aiState.speed - playerState.brakeRate * dt
-        );
+        const aiCurvature = getTrackCurvature(aiState.progress);
+        const aiAhead = getTrackCurvature((aiState.progress + 0.01) % 1);
+        const aiBehind = getTrackCurvature((aiState.progress + 0.99) % 1);
+        if (aiCurvature > 0.18 && aiAhead > 0.08 && aiBehind > 0.08
+            && aiState.speed > getCurveCrashSpeedLimit(aiCurvature)) {
+            playCrashSound();
+            aiState.offTrackTimer = 1.2;
+            aiState.speed = 0;
+        }
     }
 
     const aiDistKm = (aiState.speed * dt * racePaceMultiplier) / 3600;
-    const aiProgressDelta = aiDistKm / trackLengthKm;
+    const aiProgressDelta = aiState.offTrackTimer > 0 ? 0 : aiDistKm / trackLengthKm;
     const aiProgressBeforeAdvance = aiState.progress;
     let aiFinishFraction = null;
     aiState.progress += aiProgressDelta;
@@ -1178,7 +1229,9 @@ function updatePhysics(dt, now) {
 
     document.getElementById('hud-speed-val').innerText = `${Math.round(playerState.speed)} KM/H`;
     document.getElementById('hud-brake-val').innerText = `${Math.round(playerState.brakeIntensity)}%`;
-    document.getElementById('bar-speed-fill').style.width = `${(playerState.speed / playerState.maxSpeed) * 100}%`;
+    document.getElementById('bar-speed-fill').style.width =
+        `${Math.min(100, playerState.speed / getPlayerGearSpeedLimit() * 100)}%`;
+    updateGearHud();
     document.getElementById('bar-brake-fill').style.width = `${playerState.brakeIntensity}%`;
 
     document.getElementById('hud-lap').innerText = `${playerState.currentLap} / ${playerState.totalLaps}`;
@@ -1385,17 +1438,20 @@ const TRACK_3D_CONFIG = {
     indianapolis: {
         file: './modelos3d/indianapolisGP.glb',
         title: 'CIRCUITO DE INDIANÁPOLIS (3D)',
-        loadingLabel: 'INDIANÁPOLIS'
+        loadingLabel: 'INDIANÁPOLIS',
+        curveZones: [[0.94, 0.04], [0.285, 0.35], [0.435, 0.475], [0.65, 0.71]]
     },
     lemans: {
         file: './modelos3d/Lemans.glb',
         title: 'CIRCUITO DE LE MANS (3D)',
-        loadingLabel: 'LE MANS'
+        loadingLabel: 'LE MANS',
+        curveZones: [[0.94, 0.02], [0.17, 0.25], [0.63, 0.70]]
     },
     vegas: {
         file: './modelos3d/VegasGP_carriles_texturas_corregido.glb',
         title: 'CIRCUITO DE LAS VEGAS (3D)',
-        loadingLabel: 'LAS VEGAS'
+        loadingLabel: 'LAS VEGAS',
+        curveZones: [[0.40, 0.445], [0.68, 0.735]]
     }
 };
 
@@ -2228,36 +2284,38 @@ function getRaceRecommendedTrackSpeed(curvature) {
     return Math.max(0, Math.floor((getRaceCurveCrashSpeedLimit(curvature) - 10) / 10) * 10);
 }
 
+function progressIsInCurveZone(progress, zone) {
+    const [start, end] = zone;
+    return start <= end
+        ? progress >= start && progress <= end
+        : progress >= start || progress <= end;
+}
+
 function getRaceCurveCategory(progress) {
-    const curvature = getRaceTrackCurvature(progress);
-    const ahead = getRaceTrackCurvature((progress + 0.01) % 1);
-    const behind = getRaceTrackCurvature((progress + 0.99) % 1);
-    return curvature > 0.035 && ahead > 0.02 && behind > 0.02 ? 2 : 0;
+    const config = TRACK_3D_CONFIG[selectedQuickRaceMap] || TRACK_3D_CONFIG.indianapolis;
+    return config.curveZones.some(zone => progressIsInCurveZone(progress, zone)) ? 2 : 0;
 }
 
 function getRaceTrackSpeedData() {
     if (raceSpeedZoneMapCache) return raceSpeedZoneMapCache;
+    const config = TRACK_3D_CONFIG[selectedQuickRaceMap] || TRACK_3D_CONFIG.indianapolis;
     const steps = 300;
     const samples = [];
     for (let i = 0; i < steps; i++) {
         const progress = i / steps;
         const curvature = getRaceTrackCurvature(progress);
-        const crashZone = getRaceCurveCategory(progress) === 2;
-        samples.push({ progress, curvature, crashZone, category: crashZone ? 2 : 0 });
+        const zoneIndex = config.curveZones.findIndex(zone => progressIsInCurveZone(progress, zone));
+        const crashZone = zoneIndex !== -1;
+        samples.push({ progress, curvature, zoneIndex, crashZone, category: crashZone ? 2 : 0 });
     }
-    for (let i = 0; i < steps; i++) {
-        if (!samples[i].crashZone) continue;
-        const indices = [i];
-        let next = (i + 1) % steps;
-        while (next !== i && samples[next].crashZone && indices.length < steps) {
-            indices.push(next);
-            next = (next + 1) % steps;
-        }
-        const safeSpeed = Math.min(...indices.map(index =>
-            getRaceRecommendedTrackSpeed(samples[index].curvature)
+    config.curveZones.forEach((zone, zoneIndex) => {
+        const zoneSamples = samples.filter(sample => sample.zoneIndex === zoneIndex);
+        if (!zoneSamples.length) return;
+        const safeSpeed = Math.min(...zoneSamples.map(sample =>
+            getRaceRecommendedTrackSpeed(sample.curvature)
         ));
-        indices.forEach(index => { samples[index].speedLimit = safeSpeed; });
-    }
+        zoneSamples.forEach(sample => { sample.speedLimit = safeSpeed; });
+    });
     const approachSteps = Math.ceil(steps * 0.018);
     for (let i = 0; i < steps; i++) {
         if (samples[i].crashZone) continue;
@@ -2272,37 +2330,49 @@ function getRaceTrackSpeedData() {
     return raceSpeedZoneMapCache;
 }
 
-function getRacePlayerTrackSpeedLimit(progress) {
+function getRaceCurveAlert(progress) {
     const samples = getRaceTrackSpeedData().samples;
     const steps = samples.length;
-    const index = Math.floor(progress * steps) % steps;
-    const sample = samples[index];
-    if (sample.category === 0) return Infinity;
-    if (sample.category === 2) {
-        return sample.speedLimit ?? getRaceRecommendedTrackSpeed(sample.curvature);
+    const currentIndex = Math.floor(progress * steps) % steps;
+    const current = samples[currentIndex];
+    if (current.crashZone) {
+        return { active: true, inCurve: true, safeSpeed: current.speedLimit };
     }
     const approachSteps = Math.ceil(steps * 0.018);
     for (let ahead = 1; ahead <= approachSteps; ahead++) {
-        const next = samples[(index + ahead) % steps];
-        if (next.category === 2) {
-            return next.speedLimit ?? getRaceRecommendedTrackSpeed(next.curvature);
+        const next = samples[(currentIndex + ahead) % steps];
+        if (next.crashZone) {
+            return { active: true, inCurve: false, safeSpeed: next.speedLimit };
         }
     }
-    return Infinity;
+    return { active: false, inCurve: false, safeSpeed: null };
 }
 
-function getRaceAiTargetSpeed(progress) {
-    const samples = getRaceTrackSpeedData().samples;
-    const steps = samples.length;
-    const lookaheadSteps = Math.ceil(steps * 0.04);
-    let targetSpeed = aiState.maxSpeed;
-    for (let ahead = 0; ahead <= lookaheadSteps; ahead++) {
-        const sample = samples[Math.floor(progress * steps + ahead) % steps];
-        if (sample.category === 2 && sample.speedLimit !== undefined) {
-            targetSpeed = Math.min(targetSpeed, sample.speedLimit);
-        }
+function updateCornerSpeedPanel(progress) {
+    const panel = document.getElementById('hud-corner-speed-panel');
+    const heading = document.getElementById('hud-corner-speed-heading');
+    const reading = document.getElementById('hud-corner-speed-reading');
+    const speed = document.getElementById('hud-corner-speed-value');
+    const context = document.getElementById('hud-corner-speed-context');
+    if (!panel || !heading || !reading || !speed || !context) return;
+
+    panel.hidden = false;
+    const alert = getRaceCurveAlert(progress);
+    panel.classList.toggle(
+        'is-warning',
+        alert.active && playerState.speed > alert.safeSpeed
+    );
+    if (!alert.active) {
+        heading.textContent = 'AVISO DE VELOCIDAD SEGURA';
+        reading.hidden = true;
+        context.textContent = 'ACELERA';
+        return;
     }
-    return targetSpeed;
+
+    heading.textContent = alert.inCurve ? 'VELOCIDAD SEGURA EN CURVA' : 'CURVA PRÓXIMA · FRENA';
+    reading.hidden = false;
+    speed.textContent = String(alert.safeSpeed);
+    context.textContent = alert.inCurve ? 'MANTÉNTE BAJO ESTE LÍMITE' : 'REDUCE ANTES DE LA CURVA';
 }
 
 function onThreeResize() {
@@ -2511,6 +2581,8 @@ async function startIndianapolisRace() {
 
 function resetIndianapolisRace() {
     clearRaceInputKeys();
+    selectedGear = 0;
+    updateGearHud();
     resetTyreStrategy();
     const pitModal = document.getElementById('pit-stop-modal');
     if (pitModal) pitModal.hidden = true;
@@ -2521,6 +2593,12 @@ function resetIndianapolisRace() {
     playerLaneOffset = -threeLaneOffset;
     overtakeBoostTimer = 0;
     overtakeBoostCooldown = 0;
+    const playerTitle = document.getElementById('hud-p1-title');
+    const rivalLabel = document.getElementById('hud-rival-label');
+    if (playerTitle) playerTitle.textContent = `PILOTO: ${selectedQuickPlayer.short}`;
+    if (rivalLabel) rivalLabel.textContent = `${selectedQuickAi.short} · RIVAL IA`;
+    const cornerPanel = document.getElementById('hud-corner-speed-panel');
+    if (cornerPanel) cornerPanel.hidden = raceMode !== 'solo';
 
     if (raceMode === 'friend') {
         Object.assign(player2State, createDefaultCarState(), {
@@ -2546,11 +2624,11 @@ function resetIndianapolisRace() {
 
     if (raceMode === 'friend') {
         updateFriendRaceHud(
-            { draftStrength: 0, isOvertaking: false, trackSpeedLimit: Infinity },
-            { draftStrength: 0, isOvertaking: false, trackSpeedLimit: Infinity }
+            { draftStrength: 0, isOvertaking: false },
+            { draftStrength: 0, isOvertaking: false }
         );
     } else {
-        updateRaceHud(0, false, Infinity);
+        updateRaceHud(0, false);
     }
 }
 
@@ -2625,11 +2703,8 @@ function stepHumanCar3DPhysics(carState, rivalState, controls, baseLaneOffset, o
     carState.laneOffset += (targetLaneOffset - carState.laneOffset) * Math.min(1, dt * 8);
     if (boostStrength) effectiveMaxSpeed += 90;
 
-    const trackSpeedLimit = getRacePlayerTrackSpeedLimit(carState.progress);
-    if (Number.isFinite(trackSpeedLimit)) {
-        effectiveMaxSpeed = Math.min(effectiveMaxSpeed, trackSpeedLimit);
-    }
     if (carState.isPenalized) effectiveMaxSpeed = 120;
+    if (carState === playerState) effectiveMaxSpeed = applyPlayerGearSpeedLimit(effectiveMaxSpeed);
 
     const throttleRequested = (controls.gas || isOvertaking) && !controls.brake && !spinning && !inPitService;
     carState.throttleIntensity = throttleRequested
@@ -2652,16 +2727,12 @@ function stepHumanCar3DPhysics(carState, rivalState, controls, baseLaneOffset, o
     carState.speed -= carState.brakeRate * (carState.brakeIntensity / 100) * dt;
     if (curvature > 0.05 && !spinning) carState.speed -= curvature * 140 * dt;
     carState.speed = Math.max(0, carState.speed);
-    if (Number.isFinite(trackSpeedLimit) || carState.isPenalized) {
-        carState.speed = Math.min(carState.speed, effectiveMaxSpeed);
-    } else if (carState.speed > effectiveMaxSpeed) {
+    if (carState.speed > effectiveMaxSpeed) {
         carState.speed = Math.max(effectiveMaxSpeed, carState.speed - 260 * dt);
     }
 
-    const curveAhead = getRaceTrackCurvature((carState.progress + 0.01) % 1);
-    const curveBehind = getRaceTrackCurvature((carState.progress + 0.99) % 1);
-    if (!spinning && curvature > 0.035 && curveAhead > 0.02 && curveBehind > 0.02
-        && carState.speed > getRaceCurveCrashSpeedLimit(curvature) + 65) {
+    if (!spinning && getRaceCurveCategory(carState.progress) === 2
+        && carState.speed > getRaceCurveCrashSpeedLimit(curvature)) {
         playCrashSound();
         carState.offTrackTimer = 1.2;
         carState.penaltyTimer = 1;
@@ -2691,7 +2762,7 @@ function stepHumanCar3DPhysics(carState, rivalState, controls, baseLaneOffset, o
     }
     carState.currentLapTime = now - carState.lapStartTime;
 
-    return { finishFraction, draftStrength, isOvertaking, trackSpeedLimit };
+    return { finishFraction, draftStrength, isOvertaking };
 }
 
 function updateIndianapolisRacePhysics(dt, now) {
@@ -2746,12 +2817,24 @@ function updateIndianapolisRacePhysics(dt, now) {
     overtakeBoostTimer = playerState.overtakeBoostTimer;
     overtakeBoostCooldown = playerState.overtakeBoostCooldown;
 
-    const aiTargetSpeed = getRaceAiTargetSpeed(aiState.progress);
-    aiState.speed = aiState.speed < aiTargetSpeed
-        ? Math.min(aiTargetSpeed, aiState.speed + aiState.accelRate * 90 * dt)
-        : Math.max(aiTargetSpeed, aiState.speed - playerState.brakeRate * dt);
-    const aiProgressDelta = (aiState.speed * dt * racePaceMultiplier)
-        / 3600 / RACE_TRACK_LENGTH_KM;
+    if (aiState.offTrackTimer > 0) {
+        aiState.offTrackTimer = Math.max(0, aiState.offTrackTimer - dt);
+        aiState.speed = 0;
+    } else {
+        aiState.speed = Math.min(
+            aiState.maxSpeed,
+            aiState.speed + aiState.accelRate * 90 * dt
+        );
+        const aiCurvature = getRaceTrackCurvature(aiState.progress);
+        if (getRaceCurveCategory(aiState.progress) === 2
+            && aiState.speed > getRaceCurveCrashSpeedLimit(aiCurvature)) {
+            playCrashSound();
+            aiState.offTrackTimer = 1.2;
+            aiState.speed = 0;
+        }
+    }
+    const aiProgressDelta = aiState.offTrackTimer > 0 ? 0
+        : (aiState.speed * dt * racePaceMultiplier) / 3600 / RACE_TRACK_LENGTH_KM;
     const aiProgressBeforeAdvance = aiState.progress;
     aiState.progress += aiProgressDelta;
     let aiFinishFraction = null;
@@ -2770,7 +2853,7 @@ function updateIndianapolisRacePhysics(dt, now) {
             : 'ai');
         return;
     }
-    updateRaceHud(p1Tele.draftStrength, p1Tele.isOvertaking, p1Tele.trackSpeedLimit);
+    updateRaceHud(p1Tele.draftStrength, p1Tele.isOvertaking);
 }
 
 function updateRaceCarTransforms(now) {
@@ -2851,9 +2934,6 @@ function formatCarStatusBadge(statusEl, carState, tele) {
     } else if (carState.isPenalized) {
         statusEl.innerText = `⚡ PENALIZACIÓN (${carState.penaltyTimer.toFixed(1)}s)`;
         statusEl.className = 'text-amber-400 font-extrabold';
-    } else if (Number.isFinite(tele.trackSpeedLimit)) {
-        statusEl.innerText = `⚠ LÍMITE ${tele.trackSpeedLimit} KM/H`;
-        statusEl.className = 'text-amber-300 font-extrabold animate-pulse';
     } else {
         statusEl.innerText = tele.isOvertaking ? '⚡ ADELANTAMIENTO'
             : tele.draftStrength ? '💨 REBUFO' : 'EN PISTA';
@@ -2869,8 +2949,9 @@ function updateFriendRaceHud(p1Tele, p2Tele) {
     document.getElementById('hud-speed-val').innerText = `${Math.round(playerState.speed)} KM/H`;
     document.getElementById('hud-brake-val').innerText = `${Math.round(playerState.brakeIntensity)}%`;
     document.getElementById('bar-speed-fill').style.width =
-        `${Math.min(100, playerState.speed / playerState.maxSpeed * 100)}%`;
+        `${Math.min(100, playerState.speed / getPlayerGearSpeedLimit() * 100)}%`;
     document.getElementById('bar-brake-fill').style.width = `${playerState.brakeIntensity}%`;
+    updateGearHud();
 
     // Player 2 HUD
     formatCarStatusBadge(document.getElementById('hud-p2-status'), player2State, p2Tele);
@@ -2912,7 +2993,7 @@ function updateFriendRaceHud(p1Tele, p2Tele) {
         : 'font-racing text-xl text-cyan-300 italic font-black';
 }
 
-function updateRaceHud(draftStrength, isOvertaking, trackSpeedLimit) {
+function updateRaceHud(draftStrength, isOvertaking) {
     const status = document.getElementById('hud-status');
     if (playerState.offTrackTimer > 0) {
         status.innerText = '💥 TROMPO';
@@ -2920,9 +3001,6 @@ function updateRaceHud(draftStrength, isOvertaking, trackSpeedLimit) {
     } else if (playerState.isPenalized) {
         status.innerText = `⚡ PENALIZACIÓN (${playerState.penaltyTimer.toFixed(1)}s)`;
         status.className = 'text-amber-400 font-extrabold';
-    } else if (Number.isFinite(trackSpeedLimit)) {
-        status.innerText = `⚠ LÍMITE ${trackSpeedLimit} KM/H`;
-        status.className = 'text-amber-300 font-extrabold animate-pulse';
     } else {
         status.innerText = isOvertaking ? '⚡ ADELANTAMIENTO'
             : draftStrength ? '💨 REBUFO' : 'EN PISTA';
@@ -2933,8 +3011,10 @@ function updateRaceHud(draftStrength, isOvertaking, trackSpeedLimit) {
     document.getElementById('hud-speed-val').innerText = `${Math.round(playerState.speed)} KM/H`;
     document.getElementById('hud-brake-val').innerText = `${Math.round(playerState.brakeIntensity)}%`;
     document.getElementById('bar-speed-fill').style.width =
-        `${Math.min(100, playerState.speed / playerState.maxSpeed * 100)}%`;
+        `${Math.min(100, playerState.speed / getPlayerGearSpeedLimit() * 100)}%`;
     document.getElementById('bar-brake-fill').style.width = `${playerState.brakeIntensity}%`;
+    updateGearHud();
+    updateCornerSpeedPanel(playerState.progress);
     document.getElementById('hud-lap').innerText =
         `${Math.min(playerState.currentLap, playerState.totalLaps)} / ${playerState.totalLaps}`;
     document.getElementById('hud-time').innerText = formatTime(playerState.currentLapTime);
@@ -2996,6 +3076,8 @@ Object.assign(window, {
     triggerToast,
     openQuickRaceMaps,
     selectQuickRaceMap,
+    updateQuickRaceDriverSelection,
+    confirmQuickDriverSelection,
     // Controles de selección de neumáticos (los llama el HTML mediante onclick)
     selectStartingTyre,
     updateStartingTyreSelection,
