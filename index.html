@@ -34,22 +34,9 @@
             <p>Vuelve la emoción de los piques de sofá en una experiencia de carreras moderna y de alta velocidad.</p>
             <div class="hero-actions">
                 <a class="btn-juego" href="#modos">Descubre el juego <span aria-hidden="true">→</span></a>
-                <button class="arcade-toggle" type="button" aria-expanded="false" aria-controls="arcade-menu">
+                <a class="arcade-toggle" href="./formula_legends_game.html" aria-label="Entrar al juego Formula Legends">
                     JUGAR AHORA
-                </button>
-            </div>
-            <div class="arcade-menu" id="arcade-menu" aria-label="Menú de selección de jugadores" hidden>
-                <a class="arcade-start" href="#modos">START</a>
-                <div class="arcade-player-options" role="group" aria-label="Selecciona el número de jugadores">
-                    <button class="arcade-player-option is-selected" type="button" data-players="1" aria-pressed="true">
-                        <span class="arcade-cursor" aria-hidden="true">▶</span>
-                        <span>1 PLAYER</span>
-                    </button>
-                    <button class="arcade-player-option" type="button" data-players="2" aria-pressed="false">
-                        <span class="arcade-cursor" aria-hidden="true">▶</span>
-                        <span>2 PLAYERS</span>
-                    </button>
-                </div>
+                </a>
             </div>
         </div>
 
@@ -343,61 +330,7 @@
             <a href="#inicio">Volver arriba ↑</a>
         </footer>
     </div>
-    <script>
-        const arcadeToggle = document.querySelector(".arcade-toggle");
-        const arcadeMenu = document.querySelector("#arcade-menu");
-        const arcadeOptions = document.querySelectorAll(".arcade-player-option");
-        const arcadeStart = document.querySelector(".arcade-start");
-
-        function setArcadeMenuOpen(isOpen) {
-            arcadeToggle.setAttribute("aria-expanded", String(isOpen));
-            arcadeMenu.hidden = !isOpen;
-        }
-
-        arcadeToggle.addEventListener("click", () => {
-            setArcadeMenuOpen(arcadeMenu.hidden);
-        });
-
-        arcadeOptions.forEach((option) => {
-            option.addEventListener("click", () => {
-                arcadeOptions.forEach((item) => {
-                    const isSelected = item === option;
-                    item.classList.toggle("is-selected", isSelected);
-                    item.setAttribute("aria-pressed", String(isSelected));
-                });
-            });
-        });
-
-        arcadeStart.addEventListener("click", () => {
-            setArcadeMenuOpen(false);
-        });
-
-        document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape" && !arcadeMenu.hidden) {
-                setArcadeMenuOpen(false);
-                arcadeToggle.focus();
-            }
-        });
-
-        const raceRules = document.querySelector(".race-rules");
-        if (raceRules && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-            raceRules.addEventListener("pointermove", (event) => {
-                if (event.pointerType === "touch") return;
-
-                const bounds = raceRules.getBoundingClientRect();
-                const mouseX = ((event.clientX - bounds.left) / bounds.width) * 100;
-                const mouseY = ((event.clientY - bounds.top) / bounds.height) * 100;
-
-                raceRules.style.setProperty("--mouse-x", `${mouseX}%`);
-                raceRules.style.setProperty("--mouse-y", `${mouseY}%`);
-            });
-
-            raceRules.addEventListener("pointerleave", () => {
-                raceRules.style.setProperty("--mouse-x", "50%");
-                raceRules.style.setProperty("--mouse-y", "56%");
-            });
-        }
-    </script>
+    <script src="./main.js" defer></script>
 </body>
 
 </html>

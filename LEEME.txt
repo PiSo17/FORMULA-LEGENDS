@@ -1,0 +1,20 @@
+FORMULA LEGENDS — INTEGRACIÓN WEB + JUEGO
+
+ARCHIVOS INCLUIDOS
+- index.html, styles.css, main.js: página web principal.
+- formula_legends_game.html, formula_legends_game.css, formula_legends_game.js: juego.
+
+CÓMO FUNCIONA
+- El botón JUGAR AHORA de index.html abre formula_legends_game.html.
+- El juego utiliza su propio CSS y su propio JavaScript (módulo Three.js).
+- La opción SALIR del juego vuelve a index.html.
+
+INSTALACIÓN
+1. Copia estos seis archivos en la carpeta raíz de tu web, manteniendo juntos los seis archivos.
+2. Conserva también las carpetas de recursos que ya utilizaba tu proyecto.
+3. En concreto, las carreras 3D necesitan los modelos GLB en ./modelos3d/ con los nombres que carga formula_legends_game.js.
+4. La página principal conserva sus rutas de recursos IMG/ (imágenes y vídeos).
+5. Abre la web mediante un servidor local (por ejemplo, Live Server), no abriendo el HTML del juego como archivo suelto, porque Three.js utiliza módulos ES.
+
+NOTA
+Los recursos IMG/ y modelos3d/ no estaban entre los archivos adjuntos de esta conversación, así que no se incluyen en este paquete.

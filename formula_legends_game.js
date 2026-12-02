@@ -346,7 +346,8 @@ function hideModalSalir() {
 }
 function closeGame() {
     hideModalSalir();
-    triggerToast('Guardando perfil y cerrando Formula Legends...');
+    // Volver a la página principal de Formula Legends.
+    window.location.href = './index.html';
 }
 
 /* TOAST NOTIFICATION SYSTEM */
