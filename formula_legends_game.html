@@ -106,10 +106,10 @@
                 <div class="w-full md:w-3/4 flex flex-col justify-center space-y-4">
                     <h2 class="font-racing text-3xl italic text-white mb-4 border-l-4 border-[var(--color-brand-red)] pl-4 transform -skew-x-6">MODALIDADES DE CARRERA</h2>
                     
-                    <button class="f1-card p-6 flex items-center justify-between group hover-sound text-left w-full max-w-2xl" onclick="triggerToast('Modo campaña: próximamente')">
+                    <button class="f1-card p-6 flex items-center justify-between group hover-sound text-left w-full max-w-2xl" onclick="openCampaign()">
                         <div>
                             <h3 class="font-tech text-2xl font-bold text-white group-hover:text-[var(--color-brand-red)] transition-colors">MODO CAMPAÑA: LA HISTORIA</h3>
-                            <p class="font-tech text-gray-400 text-sm mt-1">PRÓXIMAMENTE</p>
+                            <p class="font-tech text-gray-400 text-sm mt-1">ALONSO CONTRA SCHUMACHER · 3 CAPÍTULOS</p>
                         </div>
                         <div class="text-[var(--color-brand-red)] text-3xl group-hover:translate-x-2 transition-transform">►</div>
                     </button>
@@ -117,7 +117,7 @@
                     <button class="f1-card p-6 flex items-center justify-between group hover-sound text-left w-full max-w-2xl" onclick="openQuickRaceMaps('solo')">
                         <div>
                             <h3 class="font-tech text-2xl font-bold text-white group-hover:text-[var(--color-brand-red)] transition-colors">PARTIDA RÁPIDA: ELIGE CIRCUITO</h3>
-                            <p class="font-tech text-gray-400 text-sm mt-1">Elige entre Indianápolis, Le Mans y Las Vegas para comenzar una carrera 3D.</p>
+                            <p class="font-tech text-gray-400 text-sm mt-1">Elige entre Indianápolis, Le Mans, Las Vegas, Barcelona e Interlagos para comenzar una carrera 3D.</p>
                         </div>
                         <div class="text-[var(--color-brand-red)] text-3xl group-hover:translate-x-2 transition-transform">►</div>
                     </button>
@@ -125,10 +125,71 @@
                     <button class="f1-card p-6 flex items-center justify-between group hover-sound text-left w-full max-w-2xl" onclick="openQuickRaceMaps('friend')">
                         <div>
                             <h3 class="font-tech text-2xl font-bold text-white group-hover:text-[var(--color-brand-red)] transition-colors">COMPETIR CON UN AMIGO</h3>
-                            <p class="font-tech text-gray-400 text-sm mt-1">Duelo local 1v1 en los 3 circuitos: Jugador 1 [W/S] vs Jugador 2 [↑/↓].</p>
+                            <p class="font-tech text-gray-400 text-sm mt-1">Duelo local 1v1 en los 5 circuitos: Jugador 1 [W/S] vs Jugador 2 [↑/↓].</p>
                         </div>
                         <div class="text-[var(--color-brand-red)] text-3xl group-hover:translate-x-2 transition-transform">►</div>
                     </button>
+                </div>
+            </div>
+
+            <!-- MODO CAMPAÑA: HISTORIA DE ALONSO Y SCHUMACHER -->
+            <div id="screen-campaign" class="screen w-full flex-col gap-5">
+                <div class="flex justify-between items-center w-full">
+                    <div>
+                        <p class="campaign-kicker">MODO CAMPAÑA · UNA RIVALIDAD, TRES DUELOS</p>
+                        <h2 class="font-racing text-3xl italic text-white border-l-4 border-[var(--color-brand-red)] pl-4">LA HISTORIA</h2>
+                    </div>
+                    <button class="btn-secondary hover-sound" onclick="nav('screen-jugar')"><span>◄ VOLVER</span></button>
+                </div>
+
+                <section class="campaign-intro">
+                    <div class="campaign-intro-copy">
+                        <span class="campaign-label">FERNANDO ALONSO <i>VS</i> MICHAEL SCHUMACHER</span>
+                        <h3>Dos campeones.<br>Una rivalidad que no terminó.</h3>
+                        <p>Alonso ya conoce el precio de desafiar al Káiser. En Le Mans, la historia abre paso a otro choque legendario: Senna contra Prost. Y la final de Las Vegas cruzará generaciones con Fangio frente a Jim Clark. Tres circuitos. Tres duelos individuales. Ningún coche más en pista.</p>
+                        <p id="campaign-status" class="campaign-status" aria-live="polite">CAPÍTULO 1 DE 3 · PREPARA TU PRIMER DUELO</p>
+                    </div>
+                    <div class="campaign-versus" aria-label="Fernando Alonso contra Michael Schumacher">
+                        <span>01</span>
+                        <strong>ALO</strong>
+                        <b>VS</b>
+                        <strong>SCH</strong>
+                        <span>03</span>
+                    </div>
+                </section>
+
+                <p class="campaign-witnesses"><strong>LEYENDAS DEL DESAFÍO</strong> Lewis Hamilton · Ayrton Senna · Alain Prost · Juan Manuel Fangio · Niki Lauda · Sebastian Vettel · Mika Häkkinen · Jim Clark <span>— en cada duelo solo compiten dos pilotos.</span></p>
+
+                <div class="campaign-chapters" aria-label="Capítulos de la campaña">
+                    <article class="campaign-chapter available" id="campaign-chapter-1">
+                        <span class="campaign-chapter-number">CAPÍTULO 01</span>
+                        <h3>La primera chispa</h3>
+                        <p class="campaign-track">INDIANÁPOLIS · INDIANAPOLIS MOTOR SPEEDWAY</p>
+                        <p class="campaign-matchup">FERNANDO ALONSO VS MICHAEL SCHUMACHER</p>
+                        <p>El primer cara a cara. Alonso busca abrir una nueva página; Schumacher no piensa ceder ni un centímetro.</p>
+                        <span class="campaign-chapter-state" id="campaign-chapter-state-1">DISPONIBLE</span>
+                    </article>
+                    <article class="campaign-chapter locked" id="campaign-chapter-2">
+                        <span class="campaign-chapter-number">CAPÍTULO 02</span>
+                        <h3>La noche más larga</h3>
+                        <p class="campaign-track">24 HORAS DE LE MANS · CIRCUITO DE LA SARTHE</p>
+                        <p class="campaign-matchup">AYRTON SENNA VS ALAIN PROST</p>
+                        <p>La rivalidad más tensa de McLaren vuelve a encenderse. En la noche de Le Mans, cada decisión enfrenta el instinto de Senna con la precisión de Prost.</p>
+                        <span class="campaign-chapter-state" id="campaign-chapter-state-2">BLOQUEADO</span>
+                    </article>
+                    <article class="campaign-chapter locked" id="campaign-chapter-3">
+                        <span class="campaign-chapter-number">CAPÍTULO 03</span>
+                        <h3>La última palabra</h3>
+                        <p class="campaign-track">LAS VEGAS GRAND PRIX · CIRCUITO URBANO</p>
+                        <p class="campaign-matchup">JUAN MANUEL FANGIO VS JIM CLARK</p>
+                        <p>La ciudad se enciende para el duelo final. La precisión de Fangio frente a la fluidez de Clark: dos generaciones, una última palabra bajo los neones de Las Vegas.</p>
+                        <span class="campaign-chapter-state" id="campaign-chapter-state-3">BLOQUEADO</span>
+                    </article>
+                </div>
+
+                <div class="campaign-actions">
+                    <span class="campaign-race-rule">TRES CAPÍTULOS · DUELOS 1 CONTRA 1</span>
+                    <button id="campaign-start-button" class="pit-start-button hover-sound" type="button" onclick="startNextCampaignChapter()">COMENZAR CAPÍTULO 1 ►</button>
                 </div>
             </div>
 
@@ -141,7 +202,7 @@
                     </div>
                     <button class="btn-secondary hover-sound" onclick="nav('screen-jugar')"><span>◄ VOLVER</span></button>
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-5 w-full max-w-6xl">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5 w-full max-w-7xl">
                     <button class="f1-card p-6 text-left hover-sound" onclick="selectQuickRaceMap('indianapolis')">
                         <div class="font-racing text-2xl text-white">INDIANÁPOLIS</div>
                         <p id="quick-map-desc-indianapolis" class="font-tech text-gray-400 text-sm mt-2">Carrera 3D · elige tu piloto y rival IA</p>
@@ -154,7 +215,17 @@
                     </button>
                     <button class="f1-card p-6 text-left hover-sound" onclick="selectQuickRaceMap('vegas')">
                         <div class="font-racing text-2xl text-white">LAS VEGAS</div>
-                        <p id="quick-map-desc-vegas" class="font-tech text-gray-400 text-sm mt-2">Circuito urbano 3D · raíles y asfalto del modelo GLB</p>
+                        <p id="quick-map-desc-vegas" class="font-tech text-gray-400 text-sm mt-2">GP urbano · modelo final GLB y dos carriles jugables</p>
+                        <span class="inline-block mt-4 text-xs font-tech font-bold text-cyan-300">CIRCUITO DISPONIBLE</span>
+                    </button>
+                    <button class="f1-card p-6 text-left hover-sound" onclick="selectQuickRaceMap('barcelona')">
+                        <div class="font-racing text-2xl text-white">BARCELONA</div>
+                        <p id="quick-map-desc-barcelona" class="font-tech text-gray-400 text-sm mt-2">GP de España · trazado GLB y dos carriles jugables</p>
+                        <span class="inline-block mt-4 text-xs font-tech font-bold text-cyan-300">CIRCUITO DISPONIBLE</span>
+                    </button>
+                    <button class="f1-card p-6 text-left hover-sound" onclick="selectQuickRaceMap('brazil')">
+                        <div class="font-racing text-2xl text-white">INTERLAGOS</div>
+                        <p id="quick-map-desc-brazil" class="font-tech text-gray-400 text-sm mt-2">GP de Brasil · trazado GLB ensanchado y dos carriles jugables</p>
                         <span class="inline-block mt-4 text-xs font-tech font-bold text-cyan-300">CIRCUITO DISPONIBLE</span>
                     </button>
                 </div>
@@ -266,22 +337,20 @@
                             <span class="text-xs font-tech text-emerald-400 font-bold">MODELO 3D (.GLB)</span>
                         </div>
                         <h3 class="font-racing text-lg italic font-black text-white">LAS VEGAS 3D</h3>
-                        <p class="font-tech text-gray-400 text-xs mt-1 leading-relaxed">Inspección 3D interactiva del circuito urbano nocturno con cámara libre (WASD + Zoom).</p>
+                        <p class="font-tech text-gray-400 text-xs mt-1 leading-relaxed">Inspección del modelo final del GP nocturno con cámara libre (WASD + Zoom).</p>
                     </div>
 
-                    <!-- GP Barcelona -->
-                    <div class="f1-card p-4 flex flex-col group cursor-pointer hover-sound" onclick="triggerToast('Circuito Seleccionado: GP Barcelona')">
+                    <!-- GP Barcelona 3D -->
+                    <div class="f1-card p-4 flex flex-col group cursor-pointer hover-sound" onclick="openCircuit3D('barcelona')">
                         <div class="h-32 w-full mb-3 flex items-center justify-center border border-gray-800 bg-black/60 rounded relative overflow-hidden">
-                             <svg width="130" height="80" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" class="text-gray-500 group-hover:text-[var(--color-brand-red)] transition-colors">
-                                 <path d="M20 80 L80 80 Q90 80 90 70 L90 30 Q90 20 80 20 L40 20 Q30 20 30 30 L30 50 Q30 60 20 60 L10 60 Q0 60 0 70 L0 80" stroke-linejoin="round"/>
-                             </svg>
+                            <span class="font-display text-xl italic font-black text-[var(--color-brand-red)] tracking-wider">3D VIEW</span>
                         </div>
                         <div class="flex justify-between items-center mb-1">
                             <span class="text-xs font-tech text-gray-400 font-bold uppercase">España 🇪🇸</span>
-                            <span class="text-xs font-tech text-[var(--color-brand-red)] font-bold">14 CURVAS</span>
+                            <span class="text-xs font-tech text-emerald-400 font-bold">MODELO 3D (.GLB)</span>
                         </div>
-                        <h3 class="font-racing text-lg italic font-black text-white">GP BARCELONA</h3>
-                        <p class="font-tech text-gray-400 text-xs mt-1 leading-relaxed">Circuito de Catalunya. Mezcla perfecta de curvas de alta velocidad y frenadas exigentes.</p>
+                        <h3 class="font-racing text-lg italic font-black text-white">GP BARCELONA 3D</h3>
+                        <p class="font-tech text-gray-400 text-xs mt-1 leading-relaxed">Circuito de Catalunya con visor 3D y trazado jugable para dos pilotos.</p>
                     </div>
 
                     <!-- Spa-Francorchamps -->
@@ -299,19 +368,17 @@
                         <p class="font-tech text-gray-400 text-xs mt-1 leading-relaxed">El templo de las Ardenas. Hogar de la mítica subida de Eau Rouge y la vertiginosa Raidillon.</p>
                     </div>
 
-                    <!-- São Paulo -->
-                    <div class="f1-card p-4 flex flex-col group cursor-pointer hover-sound" onclick="triggerToast('Circuito Seleccionado: São Paulo')">
+                    <!-- São Paulo 3D -->
+                    <div class="f1-card p-4 flex flex-col group cursor-pointer hover-sound" onclick="openCircuit3D('brazil')">
                         <div class="h-32 w-full mb-3 flex items-center justify-center border border-gray-800 bg-black/60 rounded relative overflow-hidden">
-                             <svg width="130" height="80" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" class="text-gray-500 group-hover:text-[var(--color-brand-red)] transition-colors">
-                                 <path d="M20 20 L70 20 Q90 20 90 40 L60 80 Q50 90 30 90 L20 90 Q0 90 0 70 L0 40 Z" stroke-linejoin="round"/>
-                             </svg>
+                            <span class="font-display text-xl italic font-black text-[var(--color-brand-red)] tracking-wider">3D VIEW</span>
                         </div>
                         <div class="flex justify-between items-center mb-1">
                             <span class="text-xs font-tech text-gray-400 font-bold uppercase">Brasil 🇧🇷</span>
-                            <span class="text-xs font-tech text-[var(--color-brand-red)] font-bold">15 CURVAS</span>
+                            <span class="text-xs font-tech text-emerald-400 font-bold">MODELO 3D (.GLB)</span>
                         </div>
-                        <h3 class="font-racing text-lg italic font-black text-white">SÃO PAULO (INTERLAGOS)</h3>
-                        <p class="font-tech text-gray-400 text-xs mt-1 leading-relaxed">Autódromo José Carlos Pace. Trazado antihorario legendario por sus finales dramáticos.</p>
+                        <h3 class="font-racing text-lg italic font-black text-white">SÃO PAULO · INTERLAGOS 3D</h3>
+                        <p class="font-tech text-gray-400 text-xs mt-1 leading-relaxed">Visor 3D del circuito de Interlagos y trazado jugable para dos pilotos.</p>
                     </div>
 
                 </div>
@@ -393,10 +460,13 @@
                 <h2 id="race-result-title" class="race-result-title"></h2>
                 <p id="race-result-message" class="race-result-message"></p>
                 <div class="flex flex-wrap justify-center gap-3">
-                    <button class="btn-secondary hover-sound" onclick="rematchRace()">
+                    <button id="race-result-rematch" class="btn-secondary hover-sound" onclick="rematchRace()">
                         <span>VOLVER A JUGAR</span>
                     </button>
-                    <button class="btn-primary hover-sound" onclick="exitScalextricGame()">
+                    <button id="race-result-campaign-continue" class="btn-primary hover-sound" onclick="continueCampaignAfterRace()" hidden>
+                        <span>CONTINUAR CAMPAÑA ►</span>
+                    </button>
+                    <button id="race-result-menu" class="btn-primary hover-sound" onclick="returnFromRaceResult()">
                         <span>VOLVER AL MENÚ</span>
                     </button>
                 </div>
@@ -424,7 +494,7 @@
                     </div>
                 </div>
                 <div class="flex justify-end -mt-2 mb-2">
-                    <span id="hud-gear-val" class="font-tech text-[10px] font-bold text-amber-300">AUTO · 1=130 KM/H</span>
+                    <span id="hud-gear-val" class="font-tech text-[10px] font-bold text-amber-300">AUTO · 1=160 · 2=PISTA</span>
                 </div>
 
                 <!-- BARRA 2: INTENSIDAD DE FRENO -->

@@ -117,6 +117,7 @@ animateParticles();
 const screens = {
     'screen-main': document.getElementById('screen-main'),
     'screen-jugar': document.getElementById('screen-jugar'),
+    'screen-campaign': document.getElementById('screen-campaign'),
     'screen-quick-map': document.getElementById('screen-quick-map'),
     'screen-quick-drivers': document.getElementById('screen-quick-drivers'),
     'screen-leyendas': document.getElementById('screen-leyendas'),
@@ -207,6 +208,25 @@ const legendsData = [
         bio: "Considerado por muchos ingenieros como el talento natural más puro de todos los tiempos. Dominó los años 60 junto a Lotus. Ganó el título mundial de 1965 consiguiendo el máximo de puntos posibles e imponiéndose también en las 500 Millas de Indianápolis ese mismo año."
     }
 ];
+
+const DRIVER_MODEL_FILES = {
+    1: 'Alonso.glb',
+    2: 'Hamilton.glb',
+    3: 'MichaelSchumacher.glb',
+    4: 'AyrtonSenna.glb',
+    5: 'Alain Prost.glb',
+    6: 'Juan Manuel Fangio.glb',
+    7: 'Niki Lauda.glb',
+    8: 'Sebastian Vetel.glb',
+    9: 'Mika Häkkinen.glb',
+    10: 'Jim Clark.glb'
+};
+
+function getRaceRosterKey() {
+    if (raceMode === 'friend') return 'friend:1:2';
+    const mode = activeCampaignChapter >= 0 ? 'campaign' : 'quick';
+    return `${mode}:${selectedQuickPlayerId}:${selectedQuickAiId}`;
+}
 
 function renderLegendsGrid() {
     const grid = document.getElementById('legends-grid');
@@ -409,7 +429,7 @@ let keyS = false;
 let keyUp = false;
 let keyDown = false;
 let selectedGear = 0;
-const FIRST_GEAR_MAX_SPEED = 130;
+const FIRST_GEAR_MAX_SPEED = 160;
 let overtakeBoostTimer = 0;
 let overtakeBoostCooldown = 0;
 let playerLaneOffset = -8;
@@ -444,13 +464,21 @@ function createDefaultCarState() {
 
 const playerState = createDefaultCarState();
 const player2State = createDefaultCarState();
+const AI_INTERMEDIATE_PACE = 0.82;
+const AI_LEAD_SLOWDOWN_START = 0.02;
+const AI_LEAD_SLOWDOWN_DISTANCE = 0.12;
+const AI_LEAD_MAX_SLOWDOWN = 0.06;
+const AI_PACE_SMOOTHING = 0.25;
 
 const aiState = {
     progress: 0.015,
     speed: 0,
-    maxSpeed: playerState.maxSpeed,
-    accelRate: playerState.accelRate,
-    currentLap: 1
+    maxSpeed: playerState.maxSpeed * AI_INTERMEDIATE_PACE,
+    accelRate: playerState.accelRate * AI_INTERMEDIATE_PACE,
+    paceFactor: 1,
+    currentLap: 1,
+    currentCurveZone: -1,
+    curveWillCrash: false
 };
 
 function clearRaceInputKeys() {
@@ -460,22 +488,48 @@ function clearRaceInputKeys() {
     keyDown = false;
 }
 
-function applyPlayerGearSpeedLimit(speedLimit) {
-    return selectedGear === 1
-        ? Math.min(speedLimit, FIRST_GEAR_MAX_SPEED)
-        : speedLimit;
+function updateAiPaceFactor(dt) {
+    const playerDistance = (playerState.currentLap - 1) + playerState.progress;
+    const aiDistance = (aiState.currentLap - 1) + aiState.progress;
+    const lead = aiDistance - playerDistance;
+    const leadRatio = Math.max(0, Math.min(
+        1,
+        (lead - AI_LEAD_SLOWDOWN_START) / AI_LEAD_SLOWDOWN_DISTANCE
+    ));
+    const targetPace = 1 - leadRatio * AI_LEAD_MAX_SLOWDOWN;
+    aiState.paceFactor += (targetPace - aiState.paceFactor)
+        * Math.min(1, dt * AI_PACE_SMOOTHING);
+    return aiState.paceFactor;
+}
+
+function applyPlayerGearSpeedLimit(speedLimit, curvature, progress = playerState.progress) {
+    if (selectedGear === 1) return Math.min(speedLimit, FIRST_GEAR_MAX_SPEED);
+    if (selectedGear === 2) {
+        let trackLimit = isRace3DActive ? speedLimit : getRecommendedTrackSpeed(curvature);
+        if (isRace3DActive) {
+            const alert = getRaceCurveAlert(progress);
+            if (alert.active) trackLimit = alert.safeSpeed;
+        }
+        return Math.min(speedLimit, trackLimit);
+    }
+    return speedLimit;
 }
 
 function getPlayerGearSpeedLimit() {
-    return applyPlayerGearSpeedLimit(playerState.maxSpeed);
+    const curvature = isRace3DActive
+        ? getRaceTrackCurvature(playerState.progress)
+        : getTrackCurvature(playerState.progress);
+    return applyPlayerGearSpeedLimit(playerState.maxSpeed, curvature);
 }
 
 function updateGearHud() {
     const gearEl = document.getElementById('hud-gear-val');
     if (gearEl) {
         gearEl.textContent = selectedGear === 1
-            ? 'MARCHA 1 · MÁX 130 KM/H · 0=AUTO'
-            : 'AUTO · 1=130 KM/H';
+            ? 'MARCHA 1 · 160 KM/H · 0=AUTO'
+            : selectedGear === 2
+                ? 'MARCHA 2 · LÍMITE PISTA · 0=AUTO'
+                : 'AUTO · 1=160 · 2=PISTA';
     }
 }
 
@@ -542,7 +596,7 @@ function getTrackCurvature(t) {
 }
 
 function getCurveCrashSpeedLimit(curvature) {
-    return 320 / (1 + curvature * 14) + 145;
+    return 320 / (1 + curvature * 14) + 175;
 }
 
 function getRecommendedTrackSpeed(curvature) {
@@ -644,9 +698,9 @@ function drawTrackSpeedZones(ctx) {
 }
 
 const TYRE_COMPOUNDS = {
-    soft:   { label: 'BLANDO', short: 'S', laps: 2, speedPenalty: 0.02 },
+    soft:   { label: 'BLANDO', short: 'S', laps: 2, speedPenalty: 0.00 },
     medium: { label: 'MEDIO', short: 'M', laps: 3, speedPenalty: 0.01 },
-    hard:   { label: 'DURO', short: 'H', laps: 4, speedPenalty: 0.00 }
+    hard:   { label: 'DURO', short: 'H', laps: 4, speedPenalty: 0.02 }
 };
 let activeTyre = 'medium';
 let selectedStartingTyre = 'medium';
@@ -706,6 +760,101 @@ let selectedQuickPlayerId = 1;
 let selectedQuickAiId = 2;
 let selectedQuickPlayer = legendsData[0];
 let selectedQuickAi = legendsData[1];
+let campaignPreviousSelection = null;
+let loadedRaceRoster = null;
+const CAMPAIGN_CHAPTERS = [
+    { title: 'LA PRIMERA CHISPA', map: 'indianapolis', playerId: 1, rivalId: 3 },
+    { title: 'LA NOCHE MÁS LARGA', map: 'lemans', playerId: 4, rivalId: 5 },
+    { title: 'LA ÚLTIMA PALABRA', map: 'vegas', playerId: 6, rivalId: 10 }
+];
+let campaignProgress = 0;
+let campaignNeedsRetry = false;
+let activeCampaignChapter = -1;
+
+function openCampaign() {
+    updateCampaignScreen();
+    nav('screen-campaign');
+}
+
+function updateCampaignScreen() {
+    CAMPAIGN_CHAPTERS.forEach((chapter, index) => {
+        const card = document.getElementById(`campaign-chapter-${index + 1}`);
+        const state = document.getElementById(`campaign-chapter-state-${index + 1}`);
+        if (!card || !state) return;
+
+        const complete = index < campaignProgress;
+        const available = index === campaignProgress && campaignProgress < CAMPAIGN_CHAPTERS.length;
+        card.classList.toggle('completed', complete);
+        card.classList.toggle('available', available);
+        card.classList.toggle('locked', !complete && !available);
+        state.textContent = complete ? 'COMPLETADO' : available ? 'DISPONIBLE' : 'BLOQUEADO';
+    });
+
+    const status = document.getElementById('campaign-status');
+    const startButton = document.getElementById('campaign-start-button');
+    if (campaignProgress >= CAMPAIGN_CHAPTERS.length) {
+        if (status) status.textContent = 'HISTORIA COMPLETADA · LA RIVALIDAD CONTINÚA';
+        if (startButton) startButton.textContent = 'VOLVER A JUGAR LA CAMPAÑA ►';
+        return;
+    }
+
+    const nextChapter = campaignProgress + 1;
+    const chapter = CAMPAIGN_CHAPTERS[campaignProgress];
+    const protagonist = legendsData.find(driver => driver.id === chapter.playerId);
+    const rival = legendsData.find(driver => driver.id === chapter.rivalId);
+    const matchup = `${protagonist.short} VS ${rival.short}`;
+    if (campaignNeedsRetry) {
+        if (status) status.textContent = `CAPÍTULO ${nextChapter} NO SUPERADO · ${matchup} · GANA PARA AVANZAR`;
+        if (startButton) startButton.textContent = `REINTENTAR CAPÍTULO ${nextChapter} ►`;
+    } else {
+        if (status) status.textContent = `CAPÍTULO ${nextChapter} DE 3 · ${matchup}`;
+        if (startButton) startButton.textContent = `COMENZAR CAPÍTULO ${nextChapter} ►`;
+    }
+}
+
+function startNextCampaignChapter() {
+    if (campaignProgress >= CAMPAIGN_CHAPTERS.length) {
+        campaignProgress = 0;
+        campaignNeedsRetry = false;
+    }
+    const chapterIndex = campaignProgress;
+    const chapter = CAMPAIGN_CHAPTERS[chapterIndex];
+    if (!chapter) {
+        console.error('No se encontró el siguiente capítulo de la campaña.');
+        return;
+    }
+
+    if (isRace3DActive && race3DAnimId) cancelAnimationFrame(race3DAnimId);
+    if (!campaignPreviousSelection) {
+        campaignPreviousSelection = {
+            playerId: selectedQuickPlayerId,
+            aiId: selectedQuickAiId
+        };
+    }
+    isRace3DActive = false;
+    activeCampaignChapter = chapterIndex;
+    raceMode = 'solo';
+    selectedQuickRaceMap = chapter.map;
+    selectedQuickPlayerId = chapter.playerId;
+    selectedQuickAiId = chapter.rivalId;
+    selectedQuickPlayer = legendsData.find(driver => driver.id === selectedQuickPlayerId);
+    selectedQuickAi = legendsData.find(driver => driver.id === selectedQuickAiId);
+    selectedStartingTyre = 'medium';
+    startIndianapolisRace();
+}
+
+function continueCampaignAfterRace() {
+    playClickSound();
+    if (campaignProgress >= CAMPAIGN_CHAPTERS.length) {
+        exitScalextricGame('screen-campaign');
+        return;
+    }
+    startNextCampaignChapter();
+}
+
+function returnFromRaceResult() {
+    exitScalextricGame(activeCampaignChapter >= 0 ? 'screen-campaign' : 'screen-main');
+}
 
 function populateQuickRaceDriverSelectors() {
     const playerSelect = document.getElementById('quick-player-driver');
@@ -765,6 +914,7 @@ function confirmQuickDriverSelection() {
 
 function openQuickRaceMaps(mode = 'solo') {
     playClickSound();
+    activeCampaignChapter = -1;
     raceMode = mode === 'friend' ? 'friend' : 'solo';
     const tyreSetup = document.getElementById('quick-tyre-setup');
     if (tyreSetup) tyreSetup.hidden = true;
@@ -774,26 +924,33 @@ function openQuickRaceMaps(mode = 'solo') {
     const descIndy = document.getElementById('quick-map-desc-indianapolis');
     const descLeMans = document.getElementById('quick-map-desc-lemans');
     const descVegas = document.getElementById('quick-map-desc-vegas');
+    const descBarcelona = document.getElementById('quick-map-desc-barcelona');
+    const descBrazil = document.getElementById('quick-map-desc-brazil');
 
     if (raceMode === 'friend') {
         if (titleEl) titleEl.innerText = 'COMPETIR CON UN AMIGO — ELIGE CIRCUITO';
         if (subtitleEl) subtitleEl.innerText = 'Jugador 1: [W] Acelerar / [S] Frenar  •  Jugador 2: [↑ Flecha Arriba] Acelerar / [↓ Flecha Abajo] Frenar';
-        if (descIndy) descIndy.innerText = 'Duelo 1v1 en 3D · J1 Alonso [W/S] vs J2 Hamilton [↑/↓]';
-        if (descLeMans) descLeMans.innerText = 'Duelo 1v1 en 3D · J1 Alonso [W/S] vs J2 Hamilton [↑/↓]';
-        if (descVegas) descVegas.innerText = 'Duelo 1v1 en 3D · J1 Alonso [W/S] vs J2 Hamilton [↑/↓]';
+        const friendDescription = 'Duelo 1v1 en 3D · J1 Alonso [W/S] vs J2 Hamilton [↑/↓]';
+        if (descIndy) descIndy.innerText = friendDescription;
+        if (descLeMans) descLeMans.innerText = friendDescription;
+        if (descVegas) descVegas.innerText = friendDescription;
+        if (descBarcelona) descBarcelona.innerText = friendDescription;
+        if (descBrazil) descBrazil.innerText = friendDescription;
     } else {
         if (titleEl) titleEl.innerText = 'ELIGE EL CIRCUITO';
         if (subtitleEl) subtitleEl.innerText = 'Selecciona el mapa para tu partida rápida';
         if (descIndy) descIndy.innerText = 'Circuito 3D actual · Alonso contra Hamilton';
         if (descLeMans) descLeMans.innerText = 'Nuevo circuito 3D · trazado del modelo GLB';
-        if (descVegas) descVegas.innerText = 'Circuito urbano 3D · raíles y asfalto del modelo GLB';
+        if (descVegas) descVegas.innerText = 'GP urbano · modelo final GLB y dos carriles jugables';
+        if (descBarcelona) descBarcelona.innerText = 'GP de España · trazado GLB y dos carriles jugables';
+        if (descBrazil) descBrazil.innerText = 'Interlagos · trazado GLB ensanchado y dos carriles jugables';
     }
 
     nav('screen-quick-map');
 }
 
 function selectQuickRaceMap(mapId) {
-    const availableMaps = ['indianapolis', 'lemans', 'vegas'];
+    const availableMaps = ['indianapolis', 'lemans', 'vegas', 'barcelona', 'brazil'];
     selectedQuickRaceMap = availableMaps.includes(mapId) ? mapId : 'indianapolis';
     playClickSound();
     if (raceMode === 'solo') {
@@ -859,6 +1016,7 @@ function startLegacyScalextricGame() {
     playerLaneOffset = -8;
     aiState.progress = 0.015;
     aiState.speed = 0;
+    aiState.paceFactor = 1;
     aiState.currentLap = 1;
     overtakeBoostTimer = 0;
     overtakeBoostCooldown = 0;
@@ -886,7 +1044,7 @@ function resizeLegacyScalextricCanvas() {
     speedZoneMapCache = null;
 }
 
-function exitScalextricGame() {
+function exitScalextricGame(targetScreen = 'screen-main') {
     playClickSound();
     isGameRunning = false;
     isRace3DActive = false;
@@ -906,7 +1064,15 @@ function exitScalextricGame() {
     gameContainer.classList.remove('legacy-2d');
     uiLayer.style.display = 'flex';
     bgContainer.style.display = 'block';
-    nav('screen-main');
+    if (activeCampaignChapter >= 0 && campaignPreviousSelection) {
+        selectedQuickPlayerId = campaignPreviousSelection.playerId;
+        selectedQuickAiId = campaignPreviousSelection.aiId;
+        selectedQuickPlayer = legendsData.find(driver => driver.id === selectedQuickPlayerId);
+        selectedQuickAi = legendsData.find(driver => driver.id === selectedQuickAiId);
+        campaignPreviousSelection = null;
+    }
+    activeCampaignChapter = -1;
+    nav(targetScreen);
 }
 
 function rematchRace() {
@@ -944,6 +1110,9 @@ window.addEventListener('keydown', (e) => {
     if (isGameRunning && !raceFinished && !e.repeat) {
         if (e.key === '1') {
             selectedGear = 1;
+            e.preventDefault();
+        } else if (e.key === '2') {
+            selectedGear = 2;
             e.preventDefault();
         } else if (e.key === '0') {
             selectedGear = 0;
@@ -1041,6 +1210,16 @@ function finishRace(winner) {
     const result = document.getElementById('race-result');
     const titleEl = document.getElementById('race-result-title');
     const msgEl = document.getElementById('race-result-message');
+    const rematchButton = document.getElementById('race-result-rematch');
+    const campaignContinueButton = document.getElementById('race-result-campaign-continue');
+    const menuButton = document.getElementById('race-result-menu');
+
+    if (rematchButton) rematchButton.hidden = activeCampaignChapter >= 0;
+    if (campaignContinueButton) campaignContinueButton.hidden = activeCampaignChapter < 0;
+    if (menuButton) {
+        menuButton.hidden = activeCampaignChapter >= 0;
+        if (activeCampaignChapter >= 0) menuButton.innerHTML = '<span>VOLVER A LA CAMPAÑA</span>';
+    }
 
     if (raceMode === 'friend') {
         if (winner === 'player') {
@@ -1060,6 +1239,40 @@ function finishRace(winner) {
             ? `${selectedQuickPlayer.name} ha cruzado la meta antes que ${selectedQuickAi.name}.`
             : `${selectedQuickAi.name} ha cruzado la meta antes que tú.`;
         document.getElementById('hud-lap').innerText = `${playerState.totalLaps} / ${playerState.totalLaps}`;
+    }
+
+    if (activeCampaignChapter >= 0) {
+        const chapter = CAMPAIGN_CHAPTERS[activeCampaignChapter];
+        const protagonist = legendsData.find(driver => driver.id === chapter.playerId);
+        const rival = legendsData.find(driver => driver.id === chapter.rivalId);
+        const campaignWon = winner === 'player';
+        if (campaignWon) {
+            campaignProgress = Math.max(campaignProgress, activeCampaignChapter + 1);
+            campaignNeedsRetry = false;
+        } else {
+            campaignNeedsRetry = true;
+        }
+        titleEl.innerText = campaignWon ? `¡${protagonist.short} AVANZA!` : 'DEBES GANAR PARA AVANZAR';
+        msgEl.innerText = winner === 'player'
+            ? `${protagonist.name} vence a ${rival.name} en ${chapter.title.toLowerCase()}. El siguiente capítulo está desbloqueado.`
+            : `${rival.name} se impone a ${protagonist.name} en ${chapter.title.toLowerCase()}. Debes repetir este capítulo y ganar para continuar.`;
+        const isFinalChapter = campaignWon && campaignProgress === CAMPAIGN_CHAPTERS.length;
+        if (campaignContinueButton) {
+            campaignContinueButton.querySelector('span').textContent = !campaignWon
+                ? `REINTENTAR: ${chapter.title} ►`
+                : isFinalChapter
+                    ? 'VER EL EPÍLOGO ►'
+                    : `CONTINUAR: ${CAMPAIGN_CHAPTERS[campaignProgress].title} ►`;
+        }
+        if (menuButton) menuButton.innerHTML = '<span>VOLVER A LA CAMPAÑA</span>';
+        updateCampaignScreen();
+    } else {
+        if (rematchButton) rematchButton.hidden = false;
+        if (campaignContinueButton) campaignContinueButton.hidden = true;
+        if (menuButton) {
+            menuButton.hidden = false;
+            menuButton.innerHTML = '<span>VOLVER AL MENÚ</span>';
+        }
     }
     result.hidden = false;
 }
@@ -1118,7 +1331,7 @@ function updatePhysics(dt, now) {
             ? 'text-cyan-300 font-extrabold animate-pulse'
             : 'text-emerald-400 font-bold';
     }
-    effectiveMaxSpeed = applyPlayerGearSpeedLimit(effectiveMaxSpeed);
+    effectiveMaxSpeed = applyPlayerGearSpeedLimit(effectiveMaxSpeed, curvature, carState.progress);
 
     const throttleRequested = (p1Gas || isOvertaking) && !p1Brake;
     playerState.throttleIntensity = throttleRequested
@@ -1191,8 +1404,9 @@ function updatePhysics(dt, now) {
         aiState.offTrackTimer = Math.max(0, aiState.offTrackTimer - dt);
         aiState.speed = 0;
     } else {
+        const aiPaceFactor = updateAiPaceFactor(dt);
         aiState.speed = Math.min(
-            aiState.maxSpeed,
+            aiState.maxSpeed * aiPaceFactor,
             aiState.speed + aiState.accelRate * 90 * dt
         );
         const aiCurvature = getTrackCurvature(aiState.progress);
@@ -1405,7 +1619,7 @@ function drawScalextricCar(ctx, x, y, angle, primaryColor, accentColor, label) {
 }
 
 /* ========================================================================= */
-/* MOTOR 3D THREE.JS - CIRCUITOS (INDIANÁPOLIS, LE MANS, LAS VEGAS)          */
+/* MOTOR 3D THREE.JS - CIRCUITOS (INDIANÁPOLIS, LE MANS, LAS VEGAS, BARCELONA) */
 /* ========================================================================= */
 let threeScene = null;
 let threeCamera = null;
@@ -1417,6 +1631,7 @@ let isRace3DActive = false;
 let threeAssetsPromise = null;
 let threeTrackModel = null;
 let threeTrackCurve = null;
+let threeTrackLaneCurves = null;
 let threeTrackWidth = 0;
 let threeLaneOffset = 0;
 let threePlayerCar = null;
@@ -1449,12 +1664,38 @@ const TRACK_3D_CONFIG = {
         curveZones: [[0.94, 0.02], [0.17, 0.25], [0.63, 0.70]]
     },
     vegas: {
-        file: './modelos3d/VegasGP_carriles_texturas_corregido.glb',
+        file: './modelos3d/Vegas version Final blend.glb',
         title: 'CIRCUITO DE LAS VEGAS (3D)',
         loadingLabel: 'LAS VEGAS',
-        curveZones: [[0.40, 0.445], [0.68, 0.735]]
+        curveZones: [
+            [0.073, 0.127], [0.207, 0.25], [0.28, 0.367],
+            [0.487, 0.61], [0.647, 0.70], [0.727, 0.783], [0.837, 0.867]
+        ],
+        aiCurveCrashChance: 0.08
+    },
+    barcelona: {
+        file: './modelos3d/BarcelonaGP.glb',
+        title: 'CIRCUITO DE BARCELONA (3D)',
+        loadingLabel: 'BARCELONA',
+        curveZones: [
+            [0.20, 0.24], [0.26, 0.34], [0.38, 0.47],
+            [0.473, 0.53], [0.54, 0.71], [0.77, 0.87], [0.873, 0.99]
+        ],
+        aiCurveCrashChance: 0.08
+    },
+    brazil: {
+        file: './modelos3d/Brasil.glb',
+        title: 'CIRCUITO DE BRASIL (3D)',
+        loadingLabel: 'BRASIL · INTERLAGOS',
+        curveZones: [
+            [0.0, 0.12],
+            [0.14, 0.18], [0.23, 0.28], [0.30, 0.49],
+            [0.50, 0.58], [0.62, 0.69], [0.83, 0.96]
+        ],
+        aiCurveCrashChance: 0.08
     }
 };
+const AI_CURVE_CRASH_CHANCE = 0.2;
 
 // Trayectoria calculada desde la malla de asfalto del modelo Lemans.glb.
 const LEMANS_CENTERLINE_SOURCE_Y = 23.093738555908203;
@@ -2014,6 +2255,7 @@ function initThreeJSIndianapolis() {
     window.addEventListener('resize', onThreeResize);
     threeAssetsPromise = loadIndianapolisRaceAssets();
     loadedRaceMap = selectedQuickRaceMap;
+    loadedRaceRoster = getRaceRosterKey();
     return threeAssetsPromise;
 }
 
@@ -2053,7 +2295,9 @@ async function loadIndianapolisRaceAssets() {
     const roadBounds = new THREE.Box3();
     const roadMeshName = selectedQuickRaceMap === 'lemans'
         ? 'Pista_Completa'
-        : selectedQuickRaceMap === 'vegas' ? 'Pista_Vegas_Asfalto' : 'Cube';
+        : selectedQuickRaceMap === 'vegas' ? 'LV_Track'
+            : selectedQuickRaceMap === 'barcelona' ? 'BCN_Track'
+                : selectedQuickRaceMap === 'brazil' ? 'BR_Track' : 'Cube';
     threeTrackModel.traverse((child) => {
         if (child.isMesh && child.name.includes(roadMeshName)) {
             roadBounds.union(new THREE.Box3().setFromObject(child));
@@ -2163,34 +2407,62 @@ async function loadIndianapolisRaceAssets() {
     ];
     const roadY = roadBounds.max.y + 0.08;
     let controlPoints;
-    if (selectedQuickRaceMap === 'vegas') {
-        const railCenters = {};
-        for (const railName of ['Carril_Interior', 'Carril_Exterior']) {
-            let railMesh = null;
-            threeTrackModel.traverse((child) => {
-                if (child.isMesh && child.name.includes(railName)) railMesh = child;
-            });
-            if (!railMesh) throw new Error(`No se encontró el raíl ${railName} en el modelo de Las Vegas.`);
-            const position = railMesh.geometry.getAttribute('position');
-            if (position.count < 8 || position.count % 2 !== 0) {
-                throw new Error(`La geometría del raíl ${railName} no tiene secciones válidas.`);
-            }
-            const points = [];
-            const a = new THREE.Vector3();
-            const b = new THREE.Vector3();
-            for (let i = 0; i < position.count; i += 2) {
-                a.fromBufferAttribute(position, i).applyMatrix4(railMesh.matrixWorld);
-                b.fromBufferAttribute(position, i + 1).applyMatrix4(railMesh.matrixWorld);
-                points.push(a.clone().add(b).multiplyScalar(0.5));
-            }
-            railCenters[railName] = points;
+    let raceLaneControlPoints = null;
+    const getRailCenterline = (railName) => {
+        let railMesh = null;
+        threeTrackModel.traverse((child) => {
+            if (child.isMesh && child.name.includes(railName)) railMesh = child;
+        });
+        if (!railMesh) throw new Error(`No se encontró el raíl "${railName}" del circuito.`);
+        const position = railMesh.geometry.getAttribute('position');
+        if (!position || position.count < 8 || position.count % 2 !== 0) {
+            throw new Error(`La geometría del raíl "${railName}" no tiene secciones válidas.`);
         }
-        const innerRail = railCenters['Carril_Interior'];
-        const outerRail = railCenters['Carril_Exterior'];
-        if (innerRail.length !== outerRail.length) {
-            throw new Error('Los raíles de Las Vegas no tienen el mismo número de secciones.');
+        const points = [];
+        const a = new THREE.Vector3();
+        const b = new THREE.Vector3();
+        for (let i = 0; i < position.count; i += 2) {
+            a.fromBufferAttribute(position, i).applyMatrix4(railMesh.matrixWorld);
+            b.fromBufferAttribute(position, i + 1).applyMatrix4(railMesh.matrixWorld);
+            points.push(a.clone().add(b).multiplyScalar(0.5));
         }
-        controlPoints = innerRail.map((point, index) => point.clone().add(outerRail[index]).multiplyScalar(0.5));
+        return points;
+    };
+    const averageCenterlines = (first, second, description) => {
+        if (first.length !== second.length) {
+            throw new Error(`Los raíles de ${description} no tienen el mismo número de secciones.`);
+        }
+        return first.map((point, index) => point.clone().add(second[index]).multiplyScalar(0.5));
+    };
+    if (['vegas', 'barcelona', 'brazil'].includes(selectedQuickRaceMap)) {
+        const railPrefix = {
+            vegas: 'LV',
+            barcelona: 'BCN',
+            brazil: 'BR'
+        }[selectedQuickRaceMap];
+        const trackName = {
+            vegas: 'Las Vegas',
+            barcelona: 'Barcelona',
+            brazil: 'Brasil'
+        }[selectedQuickRaceMap];
+        const firstLane = averageCenterlines(
+            getRailCenterline(`${railPrefix}_Rail_L1_L`),
+            getRailCenterline(`${railPrefix}_Rail_L1_R`),
+            `el carril 1 de ${trackName}`
+        );
+        const secondLane = averageCenterlines(
+            getRailCenterline(`${railPrefix}_Rail_L2_L`),
+            getRailCenterline(`${railPrefix}_Rail_L2_R`),
+            `el carril 2 de ${trackName}`
+        );
+        raceLaneControlPoints = [firstLane, secondLane];
+        controlPoints = averageCenterlines(firstLane, secondLane, trackName);
+    }
+
+    if (raceLaneControlPoints) {
+        raceLaneControlPoints = raceLaneControlPoints.map(points =>
+            points.map(point => point.clone().setY(roadY))
+        );
         controlPoints.forEach((point) => { point.y = roadY; });
     } else if (selectedQuickRaceMap === 'lemans') {
         controlPoints = LEMANS_CENTERLINE_XZ.map(([x, z]) => {
@@ -2210,19 +2482,74 @@ async function loadIndianapolisRaceAssets() {
     threeTrackCurve = new THREE.CatmullRomCurve3(controlPoints, true, 'centripetal');
     threeTrackCurve.arcLengthDivisions = 4000;
     threeTrackCurve.updateArcLengths();
+    if (raceLaneControlPoints) {
+        const createLaneCurve = (points) => {
+            const curve = new THREE.CatmullRomCurve3(points, true, 'centripetal');
+            curve.arcLengthDivisions = 4000;
+            curve.updateArcLengths();
+            return curve;
+        };
+        const startTangent = threeTrackCurve.getTangentAt(0).normalize();
+        const startNormal = new THREE.Vector3(-startTangent.z, 0, startTangent.x);
+        const firstLaneSide = raceLaneControlPoints[0][0]
+            .clone()
+            .sub(controlPoints[0])
+            .dot(startNormal);
+        const negativeLane = firstLaneSide < 0
+            ? raceLaneControlPoints[0]
+            : raceLaneControlPoints[1];
+        const positiveLane = firstLaneSide < 0
+            ? raceLaneControlPoints[1]
+            : raceLaneControlPoints[0];
+        threeTrackLaneCurves = {
+            negative: createLaneCurve(negativeLane),
+            positive: createLaneCurve(positiveLane)
+        };
+    } else {
+        threeTrackLaneCurves = null;
+    }
 
     threeTrackWidth = Math.min(roadSize.x, roadSize.z) * 0.065;
     threeLaneOffset = threeTrackWidth * 0.20;
 
-    const [alonsoGltf, hamiltonGltf] = await Promise.all([
-        loader.loadAsync('./modelos3d/Alonso.glb'),
-        loader.loadAsync('./modelos3d/Hamilton.glb')
+    const playerDriver = raceMode === 'friend' ? legendsData[0] : selectedQuickPlayer;
+    const rivalDriver = raceMode === 'friend' ? legendsData[1] : selectedQuickAi;
+    const playerModelFile = DRIVER_MODEL_FILES[playerDriver.id];
+    const rivalModelFile = DRIVER_MODEL_FILES[rivalDriver.id];
+    if (!playerModelFile || !rivalModelFile) {
+        throw new Error(`No hay un modelo 3D asignado para ${playerDriver.name} o ${rivalDriver.name}.`);
+    }
+
+    const [playerGltf, rivalGltf] = await Promise.all([
+        loader.loadAsync(`./modelos3d/${encodeURIComponent(playerModelFile)}`),
+        loader.loadAsync(`./modelos3d/${encodeURIComponent(rivalModelFile)}`)
     ]);
-    threePlayerCar = createRaceCar(alonsoGltf.scene, threeTrackWidth);
-    threeAiCar = createRaceCar(hamiltonGltf.scene, threeTrackWidth);
+    if (playerDriver.id === 8) applyVettelLivery(playerGltf.scene);
+    if (rivalDriver.id === 8) applyVettelLivery(rivalGltf.scene);
+    threePlayerCar = createRaceCar(playerGltf.scene, threeTrackWidth);
+    threeAiCar = createRaceCar(rivalGltf.scene, threeTrackWidth);
     threePlayerCar.visible = false;
     threeAiCar.visible = false;
     threeScene.add(threePlayerCar, threeAiCar);
+}
+
+function applyVettelLivery(model) {
+    const colors = {
+        RedBull_Blue: '#071b48',
+        Helmet_Vettel: '#0b255b',
+        RedBull_Red: '#e10600',
+        RedBull_Yellow: '#f5c400',
+        Tyre_Stripe_Yellow: '#f5c400'
+    };
+
+    model.traverse((child) => {
+        if (!child.isMesh || !child.material) return;
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.forEach((material) => {
+            const color = colors[material.name];
+            if (color && material.color) material.color.set(color);
+        });
+    });
 }
 
 function createRaceCar(model, trackWidth) {
@@ -2263,6 +2590,22 @@ function buildRaceSplineVisuals() {
 
 function getRaceTrackPoint(progress, laneOffset = 0) {
     const t = ((progress % 1) + 1) % 1;
+    if (threeTrackLaneCurves) {
+        const laneMix = THREE.MathUtils.clamp(
+            (laneOffset + threeLaneOffset) / (threeLaneOffset * 2),
+            0,
+            1
+        );
+        const negativePoint = threeTrackLaneCurves.negative.getPointAt(t);
+        const positivePoint = threeTrackLaneCurves.positive.getPointAt(t);
+        const negativeTangent = threeTrackLaneCurves.negative.getTangentAt(t);
+        const positiveTangent = threeTrackLaneCurves.positive.getTangentAt(t);
+        return {
+            point: negativePoint.lerp(positivePoint, laneMix),
+            tangent: negativeTangent.lerp(positiveTangent, laneMix).normalize()
+        };
+    }
+
     const point = threeTrackCurve.getPointAt(t);
     const tangent = threeTrackCurve.getTangentAt(t).normalize();
     const normal = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
@@ -2278,7 +2621,7 @@ function getRaceTrackCurvature(progress) {
 }
 
 function getRaceCurveCrashSpeedLimit(curvature) {
-    return 320 / (1 + curvature * 14) + 145;
+    return 320 / (1 + curvature * 14) + 175;
 }
 
 function getRaceRecommendedTrackSpeed(curvature) {
@@ -2556,9 +2899,11 @@ async function startIndianapolisRace() {
 
     try {
         if (!threeRenderer) initThreeJSIndianapolis();
-        if (loadedRaceMap !== selectedQuickRaceMap) {
+        const raceRoster = getRaceRosterKey();
+        if (loadedRaceMap !== selectedQuickRaceMap || loadedRaceRoster !== raceRoster) {
             threeAssetsPromise = loadIndianapolisRaceAssets();
             loadedRaceMap = selectedQuickRaceMap;
+            loadedRaceRoster = raceRoster;
         }
         await threeAssetsPromise;
         if (!isRace3DActive) return;
@@ -2609,7 +2954,10 @@ function resetIndianapolisRace() {
     } else {
         aiState.progress = 0.015;
         aiState.speed = 0;
+        aiState.paceFactor = 1;
         aiState.currentLap = 1;
+        aiState.currentCurveZone = -1;
+        aiState.curveWillCrash = false;
     }
 
     raceHasStarted = false;
@@ -2685,11 +3033,12 @@ function stepHumanCar3DPhysics(carState, rivalState, controls, baseLaneOffset, o
 
     const curvature = getRaceTrackCurvature(carState.progress);
     let effectiveMaxSpeed = carState.maxSpeed;
+    let tyreWearRatio = 0;
     if (carState === playerState && raceMode === 'solo') {
         const tyre = TYRE_COMPOUNDS[activeTyre];
-        const wearRatio = Math.min(1, tyreLapsUsed / tyre.laps);
-        const degradation = wearRatio * 0.22;
-        effectiveMaxSpeed *= (1 - degradation);
+        tyreWearRatio = Math.min(1, tyreLapsUsed / tyre.laps);
+        const degradation = tyreWearRatio * 0.22;
+        effectiveMaxSpeed *= (1 - tyre.speedPenalty) * (1 - degradation);
     }
     const carRaceDistance = (carState.currentLap - 1) + carState.progress;
     const rivalRaceDistance = (rivalState.currentLap - 1) + rivalState.progress;
@@ -2705,7 +3054,10 @@ function stepHumanCar3DPhysics(carState, rivalState, controls, baseLaneOffset, o
     if (boostStrength) effectiveMaxSpeed += 90;
 
     if (carState.isPenalized) effectiveMaxSpeed = 120;
-    if (carState === playerState) effectiveMaxSpeed = applyPlayerGearSpeedLimit(effectiveMaxSpeed);
+    if (tyreWearRatio >= 1) effectiveMaxSpeed = Math.min(effectiveMaxSpeed, 50);
+    if (carState === playerState) {
+        effectiveMaxSpeed = applyPlayerGearSpeedLimit(effectiveMaxSpeed, curvature);
+    }
 
     const throttleRequested = (controls.gas || isOvertaking) && !controls.brake && !spinning && !inPitService;
     carState.throttleIntensity = throttleRequested
@@ -2822,16 +3174,36 @@ function updateIndianapolisRacePhysics(dt, now) {
         aiState.offTrackTimer = Math.max(0, aiState.offTrackTimer - dt);
         aiState.speed = 0;
     } else {
+        const aiPaceFactor = updateAiPaceFactor(dt);
         aiState.speed = Math.min(
-            aiState.maxSpeed,
+            aiState.maxSpeed * aiPaceFactor,
             aiState.speed + aiState.accelRate * 90 * dt
         );
-        const aiCurvature = getRaceTrackCurvature(aiState.progress);
-        if (getRaceCurveCategory(aiState.progress) === 2
-            && aiState.speed > getRaceCurveCrashSpeedLimit(aiCurvature)) {
+        const raceConfig = TRACK_3D_CONFIG[selectedQuickRaceMap] || TRACK_3D_CONFIG.indianapolis;
+        const aiCurveCrashChance = raceConfig.aiCurveCrashChance === undefined
+            ? AI_CURVE_CRASH_CHANCE
+            : raceConfig.aiCurveCrashChance;
+        const curveZoneIndex = raceConfig.curveZones.findIndex(zone =>
+            progressIsInCurveZone(aiState.progress, zone)
+        );
+        if (curveZoneIndex !== aiState.currentCurveZone) {
+            aiState.currentCurveZone = curveZoneIndex;
+            aiState.curveWillCrash = curveZoneIndex >= 0
+                && Math.random() < aiCurveCrashChance;
+        }
+
+        if (curveZoneIndex >= 0 && !aiState.curveWillCrash) {
+            const speedSamples = getRaceTrackSpeedData().samples;
+            const currentSample = speedSamples[Math.floor(aiState.progress * speedSamples.length)];
+            if (currentSample.speedLimit !== undefined) {
+                aiState.speed = Math.min(aiState.speed, currentSample.speedLimit);
+            }
+        }
+        if (curveZoneIndex >= 0 && aiState.curveWillCrash) {
             playCrashSound();
             aiState.offTrackTimer = 1.2;
             aiState.speed = 0;
+            aiState.curveWillCrash = false;
         }
     }
     const aiProgressDelta = aiState.offTrackTimer > 0 ? 0
@@ -3060,6 +3432,10 @@ window.addEventListener('keyup', (e) => {
 /* EXPONER FUNCIONES AL ÁMBITO GLOBAL PARA LOS ONCLICK DEL HTML */
 Object.assign(window, {
     nav,
+    openCampaign,
+    startNextCampaignChapter,
+    continueCampaignAfterRace,
+    returnFromRaceResult,
     openBio,
     closeBio,
     handleImageError,
